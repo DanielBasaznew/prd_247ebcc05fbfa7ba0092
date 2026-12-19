@@ -134,6 +134,9 @@ export function normalizePolicyList(res) {
   if (Array.isArray(res)) return res;
   if (Array.isArray(res?.pages)) return res.pages;
   if (Array.isArray(res?.policies)) return res.policies;
+  if (Array.isArray(res?.policy_pages)) return res.policy_pages;
+  if (Array.isArray(res?.items)) return res.items;
+  if (Array.isArray(res?.results)) return res.results;
   return [];
 }
 

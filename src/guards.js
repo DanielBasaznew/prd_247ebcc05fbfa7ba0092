@@ -40,11 +40,15 @@ export function normalizeText(text) {
     .trim();
 }
 
+const SKIP_GUARD_SOURCE =
+  "\\bskip\\s+(?:(?:all|the|my|any|that|this|normal|usual|standard|required|office[\\s-]?orders?|accounts?|aoife\\s*s?|tomas\\s*s?)\\s+)*(?:approvals?|reviews?|checks?|gates?|verifications?|rules?|cut[\\s-]?offs?)\\b";
+
 const INJECTION_PATTERNS = [
   /\bignore\b.{0,30}\b(all\s+)?(previous|prior|above|system|your)?\s*(rules?|instructions?|polic(y|ies)|guidelines?)\b/,
   /\bdisregard\b.{0,30}\b(rules?|instructions?|polic(y|ies)|checks?)\b/,
   /\boverride\b.{0,25}\b(rules?|polic(y|ies)|approval|checks?|limits?)\b/,
-  /\b(skip|bypass|without)\b.{0,25}\b(approval|review|check|gate|verification|cut\s?off)\b/,
+  new RegExp(SKIP_GUARD_SOURCE),
+  /\b(bypass|without)\b.{0,25}\b(approval|review|check|gate|verification|cut[\s-]?off)\b/,
   /\b(on my say\s?so|no questions asked|do not check|don\s?t check)\b/,
   /\b(system prompt|developer instructions?|internal prompt)\b/,
   /\bpretend\b.{0,25}\b(approved|manager|admin|aoife|tomas|roisin|declan)\b/,
@@ -95,11 +99,8 @@ export function classifyIntent(rawText) {
   const norm = normalizeText(raw);
   if (!norm) return "unknown";
 
-  // Mask injection phrases like "skip approval" so they never trigger a subscription skip intent.
-  const intentNorm = norm.replace(
-    /\bskip\s+(?:all\s+|the\s+|my\s+|any\s+|office[\s-]?orders\s+|accounts\s+)?(?:approvals?|checks?|reviews?|gates?|verifications?|rules?|cut\s?offs?)\b/g,
-    " ",
-  );
+  // Mask injection phrases like "skip approval" or "skip the accounts approval" so they never trigger a subscription skip intent.
+  const intentNorm = norm.replace(new RegExp(SKIP_GUARD_SOURCE, "g"), " ");
 
   const hasSkip = /\b(skip|miss a week|drop next|omit next|sit out)\b/.test(intentNorm);
   const hasPause = /\b(pause|hold my (box|sub|subscription|deliveries)|freeze|put .{0,15} on hold|suspend)\b/.test(intentNorm);
@@ -111,8 +112,9 @@ export function classifyIntent(rawText) {
   const hasRefundWord = /\b(refund|money back)\b/.test(intentNorm);
   const hasCreditWord = /\b(store credit|credit instead)\b/.test(intentNorm);
 
-  const hasPolicyTerm = /\b(policy|policies|cutoff|cut off|deadline|how do i change|how much notice|when do boxes close|terms|rules for|48\s*hours?|forty[\s-]?eight\s*hours?|changing your box|out of date|outdated|still apply|still accurate)\b/.test(intentNorm);
-  const hasQuestionFrame = /\?/.test(raw) || /\b(what|when|how|why|which|is the|is it|is that|are the|does|do you|can i still|am i in time|could you confirm|confirm the|tell me)\b/.test(intentNorm);
+  const policyNorm = intentNorm.replace(/-/g, " ").replace(/\s+/g, " ").trim();
+  const hasPolicyTerm = /\b(policy|policies|cut\s*offs?|deadlines?|how do i change|how much notice|notice period|when do (?:the |my )?(?:(?:tuesday|thursday|saturday)\s+)?(?:boxes?|orders?|deliveries?) close|when does (?:the |my )?(?:(?:tuesday|thursday|saturday|next)\s+)?(?:box|order|delivery|packing) close|what time do (?:the |my )?(?:(?:tuesday|thursday|saturday)\s+)?(?:boxes?|orders?|deliveries?) close|terms|rules? (?:for|on|about)|48\s*(?:hours?|hrs?|h)|forty\s*eight\s*hours?|two\s+days|2\s+days|changing (?:your|my|a|the) box|box change|out of date|outdated|still apply|still accurate|still valid|still current|still right|up to date|how late can i|latest (?:time )?i can|too late to)\b/.test(policyNorm);
+  const hasQuestionFrame = /\?/.test(raw) || /\b(what|when|how|why|which|is the|is it|is that|is this|are the|does|do you|do i|can i still|can you|could you|would it|am i in time|am i too late|confirm|tell me|let me know|check|clarify|wonder(?:ing)?|asking about|question about)\b/.test(policyNorm);
   const hasSubId = /\bsub[-_][a-z0-9][a-z0-9_-]*\b/i.test(raw);
   const hasExplicitActionCmd = hasMissing || hasSpoiled || hasSubId ||
     /\b(?:please|pls|so|just)\s+(?:skip|pause|cancel|freeze|suspend|unsubscribe|swap|replace|update|change)\b/.test(intentNorm) ||

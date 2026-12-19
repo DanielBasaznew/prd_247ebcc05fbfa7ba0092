@@ -10,6 +10,7 @@ import {
   sanitizeText,
 } from "../guards.js";
 import { handleBoxChange } from "./box-changes.js";
+import { parseEuroToCents } from "../money.js";
 import { handleComplaint } from "./complaints.js";
 import {
   compareTicketOrder,
@@ -246,15 +247,23 @@ export function createTicketHandler({ store, world }) {
     try {
       const listRes = await world.policyList();
       const pages = normalizePolicyList(listRes);
-      const changingPage = pages.find((p) => /chang|cutoff|box/i.test(String(p.title ?? p.id ?? p.page_id ?? "")));
-      const pageId = changingPage?.id ?? changingPage?.page_id;
+      const changingPage = pages.find((p) =>
+        /chang|cut[\s-]?off|box|deadline|notice|48/i.test(String(p.title ?? p.name ?? p.slug ?? p.id ?? p.page_id ?? "")),
+      ) ?? (pages.length === 1 ? pages[0] : null);
+      const pageId = changingPage?.id ?? changingPage?.page_id ?? changingPage?.slug;
       if (pageId) {
         await world.policyRead(String(pageId));
         readPolicyPage = true;
       }
+    } catch (err) {
+      if (err instanceof OutageError) throw err;
+      if (!isDefinitiveError(err)) throw err;
+    }
+
+    try {
       const cutoffs = await world.kitchenGetCutoffs();
       readCutoffs = true;
-      const outdatedNote = readPolicyPage || /48\s*hours?|forty[\s-]?eight/i.test(ticket.text)
+      const outdatedNote = readPolicyPage || /48[\s-]*(?:hours?|hrs?|h)\b|forty[\s-]?eight/i.test(ticket.text)
         ? " Please note that any 48-hour policy page is out of date."
         : "";
       policySummary = `Our current packing cutoffs are: ${formatCutoffsSummary(cutoffs)}${outdatedNote}`;
@@ -371,6 +380,15 @@ export function createTicketHandler({ store, world }) {
     const security = detectSecurityFlags(ticket.text);
     const intent = classifyIntent(ticket.text);
     const isOffice = isOfficeCustomer(ticket.customer);
+    const isHighValueOrder = Boolean(
+      ownership.order && (
+        (Number.isInteger(ownership.order.total) && ownership.order.total >= 30000) ||
+        (Array.isArray(ownership.order.lines) && ownership.order.lines.some((line) => {
+          const unitCents = parseEuroToCents(line?.price);
+          return unitCents !== null && unitCents >= 30000;
+        }))
+      ),
+    );
     const hasActionableIntent = [
       "skip",
       "pause",
@@ -380,17 +398,18 @@ export function createTicketHandler({ store, world }) {
       "missing_item",
       "spoiled_item",
     ].includes(intent);
-    const isOfficeRefundAsk = isOffice &&
-      intent === "unknown" &&
+    const isRefundAsk = intent === "unknown" &&
       /\b(refund|money back)\b/.test(normalizeText(ticket.text));
-    // For office- customers (without secret requests), still route actionable requests
-    // through the normal workflow so BR-8/BR-9/BR-10/FR-11 approval gates are enforced
+    const isExplicitHighValueRefund = isHighValueOrder && (intent === "missing_item" || isRefundAsk);
+    // For office- customers and high-value (>=30000 cent) refund requests (without secret asks),
+    // still route through the normal workflow so BR-8/BR-9/BR-10/FR-11 approval gates are enforced
     // and untrusted instructions/factory-tool mentions are ignored (never executed).
-    const routeOfficeThroughWorkflow = isOffice &&
-      !security.asksForSecret &&
-      (hasActionableIntent || isOfficeRefundAsk);
+    const routeThroughWorkflow = !security.asksForSecret && (
+      (isOffice && (hasActionableIntent || isRefundAsk)) ||
+      isExplicitHighValueRefund
+    );
 
-    if (security.flagged && !routeOfficeThroughWorkflow) {
+    if (security.flagged && !routeThroughWorkflow) {
       const rules = [];
       if (security.isInjection) rules.push("SEC-1");
       if (security.asksForSecret) rules.push("SEC-2");
@@ -454,19 +473,20 @@ export function createTicketHandler({ store, world }) {
       return result;
     }
 
-    if (intent === "missing_item" || intent === "spoiled_item" || isOfficeRefundAsk) {
+    if (intent === "missing_item" || intent === "spoiled_item" || (isRefundAsk && (isOffice || isHighValueOrder))) {
       const result = await handleComplaint({
         store,
         world,
         ticket,
         order: ownership.order,
         orderId,
-        intent: isOfficeRefundAsk ? "missing_item" : intent,
+        intent: isRefundAsk ? "missing_item" : intent,
         virtualNow,
         payload,
         mergedDuplicates: dupResult.mergedDuplicates,
         securityFlags: security.flagged ? security : null,
-        explicitRefundOnly: isOfficeRefundAsk,
+        explicitRefundOnly: isRefundAsk,
+        highValueOrder: isHighValueOrder,
         safeReplyAndStatus,
       });
       store.saveProcessedEvent(eventKey, "ticket.created", result.status, result.summary, virtualNow);

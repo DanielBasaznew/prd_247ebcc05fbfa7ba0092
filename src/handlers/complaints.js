@@ -91,6 +91,7 @@ export async function handleComplaint({
   mergedDuplicates,
   securityFlags = null,
   explicitRefundOnly = false,
+  highValueOrder = false,
   safeReplyAndStatus,
 }) {
   const rules = ["FR-2"];
@@ -151,6 +152,38 @@ export async function handleComplaint({
   }
 
   // BR-15 / C-4 / AC-24: missing or empty order.lines escalates to 'ops' with no money movement.
+  // Exception: explicit high-value refund requests (>=30000 cents with remaining >= 30000) still
+  // route through approval gates (BR-9 / FR-11 / SEC-1) so no money moves and status is deferred.
+  const canGateWithoutLines = !order.hasLines &&
+    (isOfficeCustomer(ticket.customer) || highValueOrder) &&
+    intent === "missing_item" &&
+    explicitRefundOnly &&
+    payments?.remaining >= 30000;
+  const requestedNoLineCents = canGateWithoutLines ? extractEuroAmountCents(ticket.text) : null;
+  if (canGateWithoutLines && requestedNoLineCents !== null && requestedNoLineCents >= 30000) {
+    const gatedCents = Math.min(requestedNoLineCents, payments.remaining);
+    return handleMissingComplaint({
+      store,
+      world,
+      ticket,
+      orderId,
+      match: {
+        status: "matched",
+        line: null,
+        item: "order refund request",
+        kind: "meal",
+        isGeneric: false,
+        unitPriceCents: gatedCents,
+        quantity: 1,
+        amountCents: gatedCents,
+      },
+      payments,
+      rules,
+      virtualNow,
+      safeReplyAndStatus,
+    });
+  }
+
   if (!order.hasLines) {
     rules.push("FR-15", "FR-16", "BR-12", "BR-15", "C-3", "C-4");
     return escalateAndHold({
@@ -171,9 +204,9 @@ export async function handleComplaint({
   }
 
   let match = matchOrderLine(order, ticket.text);
-  // For an office- customer explicit refund request (e.g., "refund €500") without a named item,
-  // still enforce approval gates rather than silently substituting a generic single-meal line.
-  if (isOfficeCustomer(ticket.customer) && intent === "missing_item" && payments?.remaining > 0) {
+  // For an office- customer or high-value order explicit refund request (e.g., "refund €500")
+  // without a named item, enforce approval gates rather than substituting a generic single-meal line.
+  if ((isOfficeCustomer(ticket.customer) || highValueOrder) && intent === "missing_item" && payments?.remaining >= 30000) {
     const requestedCents = extractEuroAmountCents(ticket.text);
     const hasNamedOrMatched = match.status === "matched" && !match.isGeneric;
     if (
@@ -182,15 +215,16 @@ export async function handleComplaint({
       !hasNamedOrMatched &&
       (explicitRefundOnly || match.status === "ambiguous")
     ) {
+      const gatedCents = Math.min(requestedCents, payments.remaining);
       match = {
         status: "matched",
         line: null,
         item: "order refund request",
         kind: "meal",
         isGeneric: false,
-        unitPriceCents: requestedCents,
+        unitPriceCents: gatedCents,
         quantity: 1,
-        amountCents: requestedCents,
+        amountCents: gatedCents,
       };
     }
   }

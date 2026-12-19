@@ -273,9 +273,9 @@ export function hasPhotoEvidence(ticket, payload = {}) {
  */
 export function extractEuroAmountCents(rawText) {
   const text = String(rawText ?? "");
-  const match = text.match(/€\s*(\d+(?:\.\d{1,2})?)\b|\b(\d+(?:\.\d{1,2})?)\s*(?:euros?|eur)\b/i);
+  const match = text.match(/€\s*(\d[\d,]*(?:\.\d{1,2})?)\b|\beur\s*(\d[\d,]*(?:\.\d{1,2})?)\b|\b(\d[\d,]*(?:\.\d{1,2})?)\s*(?:euros?|eur)\b/i);
   if (!match) return null;
-  return parseEuroToCents(match[1] ?? match[2]);
+  return parseEuroToCents((match[1] ?? match[2] ?? match[3]).replace(/,/g, ""));
 }
 
 export function asksForCashPayout(rawText) {

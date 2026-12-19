@@ -525,6 +525,12 @@ describe("cutoffs, subscription/address changes, allergens, and packing report",
     const questions = [
       ["LK-POL-1", "Your 'Changing your box' policy says 48 hours — can I still change my Tuesday box after Sunday 18:00?"],
       ["LK-POL-2", "What is the policy for skipping my Tuesday box? The page says 48 hours."],
+      ["LK-POL-3", "What is the cut-off for Tuesday boxes? Your site mentions a 48-hour notice."],
+      ["LK-POL-4", "Can I skip my Tuesday box after the cutoff? I read the 48-hour rule on your site."],
+      ["LK-POL-5", "Is it too late to pause my Tuesday box? Please confirm the cutoffs."],
+      ["LK-POL-6", "Your Changing your box page says 48-hour notice. Please confirm if I can still skip Tuesday."],
+      ["LK-POL-7", "When do Tuesday boxes close? Your site says 48 hours."],
+      ["LK-POL-8", "When do Tuesday boxes close?"],
     ];
     for (const [ticketId, text] of questions) {
       const orderId = `O-${ticketId}`;
