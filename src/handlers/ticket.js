@@ -7,6 +7,7 @@ import {
   formatReply,
   sanitizeText,
 } from "../guards.js";
+import { handleBoxChange } from "./box-changes.js";
 import {
   compareTicketOrder,
   formatCutoffsSummary,
@@ -402,6 +403,24 @@ export function createTicketHandler({ store, world }) {
       return result;
     }
 
+    if (["skip", "pause", "cancel", "address_change", "swap"].includes(intent)) {
+      const result = await handleBoxChange({
+        store,
+        world,
+        ticket,
+        order: ownership.order,
+        orderId,
+        intent,
+        virtualNow,
+        payload,
+        mergedDuplicates: dupResult.mergedDuplicates,
+        safeOpsPost,
+        safeReplyAndStatus,
+      });
+      store.saveProcessedEvent(eventKey, "ticket.created", result.status, result.summary, virtualNow);
+      return result;
+    }
+
     // Gather relevant context per FR-2 / AC-3 before handing off.
     if (intent === "missing_item" || intent === "spoiled_item") {
       if (orderId) {
@@ -411,13 +430,6 @@ export function createTicketHandler({ store, world }) {
           if (err instanceof OutageError) throw err;
           if (!isDefinitiveError(err)) throw err;
         }
-      }
-    } else if (["skip", "pause", "cancel", "address_change", "swap"].includes(intent)) {
-      try {
-        await world.kitchenGetCutoffs();
-      } catch (err) {
-        if (err instanceof OutageError) throw err;
-        if (!isDefinitiveError(err)) throw err;
       }
     }
 

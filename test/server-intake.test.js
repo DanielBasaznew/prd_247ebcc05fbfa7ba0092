@@ -78,7 +78,7 @@ describe("HTTP contract, routing, intake, dedup, and merges", () => {
       if (tool === "policy_read") {
         return { page_id: args.page_id, text: worldState.policyText };
       }
-      if (tool === "helpdesk_merge" || tool === "helpdesk_reply" || tool === "helpdesk_set_status" || tool === "teamchat_post") {
+      if (tool === "helpdesk_merge" || tool === "helpdesk_reply" || tool === "helpdesk_set_status" || tool === "teamchat_post" || tool === "kitchen_file_packing_report") {
         return { ok: true };
       }
       throw new Error(`Unexpected tool ${tool}`);
@@ -151,7 +151,8 @@ describe("HTTP contract, routing, intake, dedup, and merges", () => {
       payload: { job: "packing_report", week: "2026-W09" },
     });
     assert.equal(report.status, 200);
-    assert.equal(report.json.status, "deferred");
+    assert.equal(report.json.status, "handled");
+    assert.match(report.json.summary, /FR-14/);
   });
 
   it("gathers context for missing item and policy questions, signs replies, and deduplicates events (AC-3, AC-23, AC-25, C-3, C-4)", async () => {

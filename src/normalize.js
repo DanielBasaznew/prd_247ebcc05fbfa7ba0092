@@ -46,8 +46,26 @@ export function normalizeOrder(res) {
     final_sale: Boolean(order.final_sale),
     gift_card: Boolean(order.gift_card),
     address: String(order.address ?? ""),
+    subscription_id: typeof order.subscription_id === "string" ? order.subscription_id.trim() : "",
     lines,
     hasLines: Boolean(lines && lines.length > 0),
+  };
+}
+
+export function normalizeSubscription(res) {
+  if (!res || typeof res !== "object") return null;
+  const sub = res.subscription && typeof res.subscription === "object" ? res.subscription : res;
+  const allergens = Array.isArray(sub.allergens)
+    ? sub.allergens.map((a) => String(a ?? "").trim()).filter(Boolean)
+    : [];
+  const meals = Array.isArray(sub.meals) ? sub.meals : [];
+  return {
+    subscription_id: String(sub.id ?? sub.subscription_id ?? res.subscription_id ?? "").trim(),
+    customer: String(sub.customer ?? "").trim(),
+    status: String(sub.status ?? "").trim(),
+    delivery_day: String(sub.delivery_day ?? "").trim(),
+    allergens,
+    meals,
   };
 }
 

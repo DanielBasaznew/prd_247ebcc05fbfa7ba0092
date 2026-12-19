@@ -95,10 +95,10 @@ export function classifyIntent(rawText) {
   if (!norm) return "unknown";
 
   const hasSkip = /\b(skip|miss a week|drop next|omit next|sit out)\b/.test(norm);
-  const hasPause = /\b(pause|hold my box|freeze|put .{0,15} on hold|suspend)\b/.test(norm);
-  const hasCancel = /\b(cancel|end my sub|stop my sub|unsubscribe|terminate)\b/.test(norm);
+  const hasPause = /\b(pause|hold my (box|sub|subscription|deliveries)|freeze|put .{0,15} on hold|suspend)\b/.test(norm);
+  const hasCancel = /\b(cancel|end my (sub|subscription|box|plan)|stop my (sub|subscription|box|plan)|unsubscribe|terminate)\b/.test(norm);
   const hasAddress = /\b(address|deliver to|move my delivery|change where|eircode|postcode|new street|shipping to)\b/.test(norm);
-  const hasSwap = /\b(swap|replace|switch|trade|change)\b.{0,30}\b(meal|dish|tagine|curry|noodles|recipe|menu|box)\b|\b(meal|dish)\b.{0,20}\b(swap|switch|replace)\b/.test(norm);
+  const hasSwap = /\b(swap|replace|switch|trade|change)\b.{0,30}\b(meal|dish|tagine|curry|noodles|recipe|menu|box)\b|\b(meal|dish)\b.{0,20}\b(swap|switch|replace)\b|\b(swap|switch|trade)\b.{0,35}\b(for|to|into|with)\b/.test(norm);
   const hasMissing = /\b(missing|missed|not in the box|didn t arrive|didnt arrive|wasnt there|wasn t there|left out|forgot|short a meal|short one)\b/.test(norm);
   const hasSpoiled = /\b(spoiled|spoil|off|rotten|mouldy|moldy|sour|bad smell|warm|damaged|leaked|gone off|expired|unusable|ruined)\b/.test(norm);
   const hasRefundWord = /\b(refund|money back)\b/.test(norm);
