@@ -374,6 +374,15 @@ export async function handleBoxChange({
       reason: spec.reason,
       virtualNow,
       amount: 0,
+      meta: {
+        intent,
+        packingKind: spec.packingKind,
+        iso_week: cutoff.effectiveWeek,
+        delivery_day: cutoff.deliveryDay,
+        deliveryDayLabel: cutoff.deliveryDayLabel,
+        subscription_id: subscriptionId,
+        rolledOver: cutoff.rolledOver,
+      },
     });
     if (!gate.ok) {
       if (isCapabilityRestricted(gate.error)) {

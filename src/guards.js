@@ -99,8 +99,8 @@ export function classifyIntent(rawText) {
   const hasCancel = /\b(cancel|end my (sub|subscription|box|plan)|stop my (sub|subscription|box|plan)|unsubscribe|terminate)\b/.test(norm);
   const hasAddress = /\b(address|deliver to|move my delivery|change where|eircode|postcode|new street|shipping to)\b/.test(norm);
   const hasSwap = /\b(swap|replace|switch|trade|change)\b.{0,30}\b(meal|dish|tagine|curry|noodles|recipe|menu|box)\b|\b(meal|dish)\b.{0,20}\b(swap|switch|replace)\b|\b(swap|switch|trade)\b.{0,35}\b(for|to|into|with)\b/.test(norm);
-  const hasMissing = /\b(missing|missed|not in the box|didn t arrive|didnt arrive|wasnt there|wasn t there|left out|forgot|short a meal|short one)\b/.test(norm);
-  const hasSpoiled = /\b(spoiled|spoil|off|rotten|mouldy|moldy|sour|bad smell|warm|damaged|leaked|gone off|expired|unusable|ruined)\b/.test(norm);
+  const hasMissing = /\b(missing|missed|not in (?:the|my) box|was(?:n t| not) in|didn t arrive|didnt arrive|did not arrive|wasnt there|wasn t there|was not there|left out|forgot|short a meal|short one|never arrived|never came|didn t get|didnt get|did not get|didn t receive|didnt receive|did not receive|haven t received|havent received|not included)\b/.test(norm);
+  const hasSpoiled = /\b(spoiled|spoil|rotten|mouldy|moldy|sour|bad smell|smell(?:s|ed)?\s+off|gone\s+off|went\s+off|tasted?\s+off|(?:is|was|arrived)\s+off|warm|damaged|leak(?:ed|ing)?|expired|unusable|ruined|inedible)\b/.test(norm);
   const hasRefundWord = /\b(refund|money back)\b/.test(norm);
   const hasCreditWord = /\b(store credit|credit instead)\b/.test(norm);
   const hasPolicy = /\b(policy|policies|cutoff|cut off|deadline|how do i change|when do boxes close|terms|rules for changing)\b/.test(norm) &&

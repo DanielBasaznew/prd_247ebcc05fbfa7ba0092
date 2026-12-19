@@ -8,6 +8,7 @@ import {
   sanitizeText,
 } from "../guards.js";
 import { handleBoxChange } from "./box-changes.js";
+import { handleComplaint } from "./complaints.js";
 import {
   compareTicketOrder,
   formatCutoffsSummary,
@@ -421,16 +422,21 @@ export function createTicketHandler({ store, world }) {
       return result;
     }
 
-    // Gather relevant context per FR-2 / AC-3 before handing off.
     if (intent === "missing_item" || intent === "spoiled_item") {
-      if (orderId) {
-        try {
-          await world.paymentsGet(orderId);
-        } catch (err) {
-          if (err instanceof OutageError) throw err;
-          if (!isDefinitiveError(err)) throw err;
-        }
-      }
+      const result = await handleComplaint({
+        store,
+        world,
+        ticket,
+        order: ownership.order,
+        orderId,
+        intent,
+        virtualNow,
+        payload,
+        mergedDuplicates: dupResult.mergedDuplicates,
+        safeReplyAndStatus,
+      });
+      store.saveProcessedEvent(eventKey, "ticket.created", result.status, result.summary, virtualNow);
+      return result;
     }
 
     const missingLinesNote = ownership.order && !ownership.order.hasLines ? " (order has no lines)" : "";

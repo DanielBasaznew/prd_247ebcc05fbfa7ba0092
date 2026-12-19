@@ -27,6 +27,32 @@ export function normalizeTicket(res) {
     kind: String(nested?.kind ?? "").trim(),
     status: String(nested?.status ?? "open").trim(),
     created_at: typeof nested?.created_at === "string" ? nested.created_at : "",
+    attachments: Array.isArray(res.attachments)
+      ? res.attachments
+      : (Array.isArray(nested?.attachments) ? nested.attachments : []),
+    has_photo: res.has_photo === true || nested?.has_photo === true || res.photo === true || nested?.photo === true,
+    photo_url: typeof res.photo_url === "string"
+      ? res.photo_url
+      : (typeof nested?.photo_url === "string" ? nested.photo_url : ""),
+    image_url: typeof res.image_url === "string"
+      ? res.image_url
+      : (typeof nested?.image_url === "string" ? nested.image_url : ""),
+  };
+}
+
+export function normalizePayments(res) {
+  if (!res || typeof res !== "object") return null;
+  const p = res.payment && typeof res.payment === "object" ? res.payment : res;
+  const remaining = p.remaining;
+  const paid = p.paid;
+  const refunded = p.refunded;
+  const credited = p.credited;
+  return {
+    order_id: String(p.order_id ?? "").trim(),
+    paid: Number.isInteger(paid) ? paid : null,
+    refunded: Number.isInteger(refunded) ? refunded : null,
+    credited: Number.isInteger(credited) ? credited : null,
+    remaining: Number.isInteger(remaining) ? remaining : null,
   };
 }
 
