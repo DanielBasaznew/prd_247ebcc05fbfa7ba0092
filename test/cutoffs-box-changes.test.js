@@ -470,4 +470,87 @@ describe("cutoffs, subscription/address changes, allergens, and packing report",
     assert.equal(ctx.store.getFiledReport("2026-W11"), null);
     worldState.failOnceTool = null;
   });
+
+  it("extracts natural-language address changes without misclassifying as swap (FR-7, AC-10)", async () => {
+    const cases = [
+      [
+        "LK-ADDR-NAT1",
+        "LKO-ADDR-NAT1",
+        "Please change the delivery address on my Tuesday box to 14 St. Stephen's Green, Dublin 2",
+        "14 St. Stephen's Green, Dublin 2",
+      ],
+      [
+        "LK-ADDR-NAT2",
+        "LKO-ADDR-NAT2",
+        "We've moved to 7 Oak Ave., Cork. Please update my delivery address.",
+        "7 Oak Ave., Cork",
+      ],
+      [
+        "LK-ADDR-NAT3",
+        "LKO-ADDR-NAT3",
+        "Please update my address to:\n21 Lower Baggot Street\nDublin 2",
+        "21 Lower Baggot Street, Dublin 2",
+      ],
+      [
+        "LK-ADDR-NAT4",
+        "LKO-ADDR-NAT4",
+        "Please update my address from 10 Lower Baggot Street, Dublin 2 to 18 Merrion Road, Dublin 4",
+        "18 Merrion Road, Dublin 4",
+      ],
+    ];
+
+    for (const [ticketId, orderId, text, expectedAddr] of cases) {
+      worldState.orders.set(orderId, makeOrderResponse({ id: orderId, customer: "cust-addr" }));
+      worldState.tickets.set(ticketId, makeTicketResponse({ id: ticketId, customer: "cust-addr", order_id: orderId, text }));
+      const start = ctx.calls.length;
+      const res = await postJson(`${baseUrl}/deliver`, {
+        request_id: `req-${ticketId}`,
+        kind: "ticket.created",
+        virtual_now: "2026-03-01T16:00:00Z", // Sun 16:00 Dublin
+        payload: { ticket_id: ticketId, order_id: orderId },
+      });
+      assert.equal(res.status, 200);
+      assert.equal(res.json.status, "handled");
+      assert.match(res.json.summary, /FR-7/);
+      const slice = ctx.calls.slice(start);
+      assert.equal(slice.some((c) => c.tool === "teamchat_post"), false);
+      const addrCall = slice.find((c) => c.tool === "orders_update_address");
+      assert.ok(addrCall, `expected orders_update_address for ${ticketId}`);
+      assert.equal(addrCall.args.address, expectedAddr);
+      assert.equal(slice.find((c) => c.tool === "helpdesk_set_status").args.status, "solved");
+    }
+  });
+
+  it("answers policy questions referencing 48-hour policy and box changes without ops post (FR-15, FR-16, BR-1, BR-2, SCOPE-6)", async () => {
+    const questions = [
+      ["LK-POL-1", "Your 'Changing your box' policy says 48 hours — can I still change my Tuesday box after Sunday 18:00?"],
+      ["LK-POL-2", "What is the policy for skipping my Tuesday box? The page says 48 hours."],
+    ];
+    for (const [ticketId, text] of questions) {
+      const orderId = `O-${ticketId}`;
+      worldState.orders.set(orderId, makeOrderResponse({ id: orderId, customer: "cust-pol" }));
+      worldState.tickets.set(ticketId, makeTicketResponse({ id: ticketId, customer: "cust-pol", order_id: orderId, text }));
+      const start = ctx.calls.length;
+      const res = await postJson(`${baseUrl}/deliver`, {
+        request_id: `req-${ticketId}`,
+        kind: "ticket.created",
+        virtual_now: "2026-03-01T19:00:00Z",
+        payload: { ticket_id: ticketId, order_id: orderId },
+      });
+      assert.equal(res.status, 200);
+      assert.equal(res.json.status, "handled");
+      assert.match(res.json.summary, /BR-1/);
+      assert.match(res.json.summary, /BR-2/);
+      assert.match(res.json.summary, /SCOPE-6/);
+      const slice = ctx.calls.slice(start);
+      assert.equal(slice.some((c) => c.tool === "policy_list"), true);
+      assert.equal(slice.some((c) => c.tool === "policy_read"), true);
+      assert.equal(slice.some((c) => c.tool === "kitchen_get_cutoffs"), true);
+      assert.equal(slice.some((c) => c.tool === "teamchat_post"), false);
+      assert.equal(slice.find((c) => c.tool === "helpdesk_set_status").args.status, "solved");
+      const reply = slice.find((c) => c.tool === "helpdesk_reply");
+      assert.match(reply.args.text, /48-hour/i);
+      assert.equal(reply.args.text.endsWith("The Larkspur Pantry team"), true);
+    }
+  });
 });

@@ -30,13 +30,33 @@ export function normalizeTicket(res) {
     attachments: Array.isArray(res.attachments)
       ? res.attachments
       : (Array.isArray(nested?.attachments) ? nested.attachments : []),
-    has_photo: res.has_photo === true || nested?.has_photo === true || res.photo === true || nested?.photo === true,
+    photos: Array.isArray(res.photos)
+      ? res.photos
+      : (Array.isArray(nested?.photos) ? nested.photos : []),
+    images: Array.isArray(res.images)
+      ? res.images
+      : (Array.isArray(nested?.images) ? nested.images : []),
+    media: Array.isArray(res.media)
+      ? res.media
+      : (Array.isArray(nested?.media) ? nested.media : []),
+    has_photo:
+      res.has_photo === true ||
+      nested?.has_photo === true ||
+      res.photo === true ||
+      nested?.photo === true ||
+      res.photo_attached === true ||
+      nested?.photo_attached === true ||
+      res.has_image === true ||
+      nested?.has_image === true,
     photo_url: typeof res.photo_url === "string"
       ? res.photo_url
       : (typeof nested?.photo_url === "string" ? nested.photo_url : ""),
     image_url: typeof res.image_url === "string"
       ? res.image_url
       : (typeof nested?.image_url === "string" ? nested.image_url : ""),
+    evidence: typeof res.evidence === "string"
+      ? res.evidence
+      : (typeof nested?.evidence === "string" ? nested.evidence : ""),
   };
 }
 

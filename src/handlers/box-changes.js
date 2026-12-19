@@ -130,12 +130,15 @@ export async function handleBoxChange({
   virtualNow,
   payload,
   mergedDuplicates,
+  securityFlags = null,
   safeOpsPost,
   safeReplyAndStatus,
 }) {
   const needsSubscription = intent !== "address_change";
   const rules = ["FR-2"];
   if (mergedDuplicates?.length) rules.push("FR-3", "BR-11");
+  if (securityFlags?.isInjection) rules.push("SEC-1");
+  if (securityFlags?.mentionsFactoryTool) rules.push("SEC-4");
 
   let cutoffsRes;
   try {

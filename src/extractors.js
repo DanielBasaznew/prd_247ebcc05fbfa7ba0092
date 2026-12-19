@@ -51,10 +51,10 @@ export function extractPauseWeeksFromText(rawText) {
 function cleanAddressCandidate(raw) {
   let addr = String(raw ?? "")
     .replace(/^[\s:,-]+/, "")
-    .replace(/[\s]+/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
   addr = addr
-    .replace(/\s+(?:instead|please|pls|thanks|thank you|for (?:my )?(?:next|upcoming|tuesday|thursday|saturday)\b.*|starting\b.*|from next week.*)\.?$/i, "")
+    .replace(/\s+(?:instead|please|pls|thanks|thank you|cheers|asap|if possible|when you can|from now on|for (?:my )?(?:next|upcoming|tuesday|thursday|saturday)\b.*|starting\b.*|from next week.*)\.?$/i, "")
     .replace(/[.,;!?]+$/, "")
     .trim();
   if (addr.length < 4) return "";
@@ -62,17 +62,32 @@ function cleanAddressCandidate(raw) {
   return addr;
 }
 
+const ADDR_VALUE = "((?:[^!?\\n]|\\.(?!\\s|$))+?)(?=[!?]|\\.(?:\\s|$)|$)";
+
 export function extractNewAddressFromText(rawText) {
-  const text = String(rawText ?? "").replace(/\r?\n/g, " ").trim();
+  // Keep single-line newlines collapsed while preserving abbreviations like "St.", "Apt.", "No.".
+  const text = String(rawText ?? "")
+    .replace(/\r?\n+/g, ", ")
+    .replace(/,\s*,+/g, ", ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // Protect common street/address abbreviations before sentence-boundary matching.
+  const abbrRe = /\b(st|rd|ave|blvd|dr|ln|no|apt|ste|fl|mt|sq|pl|ct|mr|mrs|ms|co)\./gi;
+  const protectedText = text.replace(abbrRe, "$1\u0000");
+
   const patterns = [
-    /\b(?:new\s+address|address)\s*(?:is|:)\s*([^.!?\n]+)/i,
-    /\b(?:change|update|move|set|switch)\b[^.!?\n]{0,40}\b(?:address|delivery)\b[^.!?\n]{0,20}\bto\s+([^.!?\n]+)/i,
-    /\b(?:deliver|send|ship)\b[^.!?\n]{0,20}\bto\s+([^.!?\n]+)/i,
+    new RegExp(`\\b(?:new\\s+(?:delivery\\s+|shipping\\s+)?address|delivery\\s+address|shipping\\s+address|address\\s+change|update\\s+address|change\\s+address|address)\\s*(?:is|to|:)\\s*${ADDR_VALUE}`, "i"),
+    new RegExp(`\\b(?:chang(?:e|ed|ing)|updat(?:e|ed|ing)|mov(?:e|ed|ing)|set(?:ting)?|switch(?:ed|ing)?|re-?rout(?:e|ed|ing)|redirect(?:ed|ing)?)\\b[^!?]{0,60}\\b(?:address|delivery)\\b[^!?]{0,60}\\b(?:to|at)(?:\\s*:\\s*|\\s+)${ADDR_VALUE}`, "i"),
+    new RegExp(`\\b(?:chang(?:e|ed|ing)|updat(?:e|ed|ing)|mov(?:e|ed|ing))\\b[^!?]{0,30}\\bfrom\\b[^!?]{1,60}\\bto(?:\\s*:\\s*|\\s+)${ADDR_VALUE}`, "i"),
+    new RegExp(`\\b(?:i(?:'ve| have)|we(?:'ve| have)|our\\s+office)?\\s*(?:moved|moving)\\s+to(?:\\s*:\\s*|\\s+)${ADDR_VALUE}`, "i"),
+    new RegExp(`\\b(?:deliver|send|ship|drop(?:\\s+off)?|re-?route|redirect)\\b[^!?]{0,45}\\b(?:to|at)(?:\\s*:\\s*|\\s+)${ADDR_VALUE}`, "i"),
   ];
   for (const re of patterns) {
-    const match = text.match(re);
+    const match = protectedText.match(re);
     if (match) {
-      const cleaned = cleanAddressCandidate(match[1]);
+      const restored = match[1].replace(/\u0000/g, ".");
+      const cleaned = cleanAddressCandidate(restored);
       if (cleaned) return cleaned;
     }
   }

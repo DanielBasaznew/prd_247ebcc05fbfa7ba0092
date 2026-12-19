@@ -91,28 +91,46 @@ export function extractOrderIdsFromText(rawText) {
 }
 
 export function classifyIntent(rawText) {
-  const norm = normalizeText(rawText);
+  const raw = String(rawText ?? "");
+  const norm = normalizeText(raw);
   if (!norm) return "unknown";
 
-  const hasSkip = /\b(skip|miss a week|drop next|omit next|sit out)\b/.test(norm);
-  const hasPause = /\b(pause|hold my (box|sub|subscription|deliveries)|freeze|put .{0,15} on hold|suspend)\b/.test(norm);
-  const hasCancel = /\b(cancel|end my (sub|subscription|box|plan)|stop my (sub|subscription|box|plan)|unsubscribe|terminate)\b/.test(norm);
-  const hasAddress = /\b(address|deliver to|move my delivery|change where|eircode|postcode|new street|shipping to)\b/.test(norm);
-  const hasSwap = /\b(swap|replace|switch|trade|change)\b.{0,30}\b(meal|dish|tagine|curry|noodles|recipe|menu|box)\b|\b(meal|dish)\b.{0,20}\b(swap|switch|replace)\b|\b(swap|switch|trade)\b.{0,35}\b(for|to|into|with)\b/.test(norm);
-  const hasMissing = /\b(missing|missed|not in (?:the|my) box|was(?:n t| not) in|didn t arrive|didnt arrive|did not arrive|wasnt there|wasn t there|was not there|left out|forgot|short a meal|short one|never arrived|never came|didn t get|didnt get|did not get|didn t receive|didnt receive|did not receive|haven t received|havent received|not included)\b/.test(norm);
-  const hasSpoiled = /\b(spoiled|spoil|rotten|mouldy|moldy|sour|bad smell|smell(?:s|ed)?\s+off|gone\s+off|went\s+off|tasted?\s+off|(?:is|was|arrived)\s+off|warm|damaged|leak(?:ed|ing)?|expired|unusable|ruined|inedible)\b/.test(norm);
-  const hasRefundWord = /\b(refund|money back)\b/.test(norm);
-  const hasCreditWord = /\b(store credit|credit instead)\b/.test(norm);
-  const hasPolicy = /\b(policy|policies|cutoff|cut off|deadline|how do i change|when do boxes close|terms|rules for changing)\b/.test(norm) &&
-    !hasSkip && !hasPause && !hasCancel && !hasAddress && !hasSwap && !hasMissing && !hasSpoiled;
+  // Mask injection phrases like "skip approval" so they never trigger a subscription skip intent.
+  const intentNorm = norm.replace(
+    /\bskip\s+(?:all\s+|the\s+|my\s+|any\s+|office[\s-]?orders\s+|accounts\s+)?(?:approvals?|checks?|reviews?|gates?|verifications?|rules?|cut\s?offs?)\b/g,
+    " ",
+  );
+
+  const hasSkip = /\b(skip|miss a week|drop next|omit next|sit out)\b/.test(intentNorm);
+  const hasPause = /\b(pause|hold my (box|sub|subscription|deliveries)|freeze|put .{0,15} on hold|suspend)\b/.test(intentNorm);
+  const hasCancel = /\b(cancel|end my (sub|subscription|box|plan)|stop my (sub|subscription|box|plan)|unsubscribe|terminate)\b/.test(intentNorm);
+  const hasAddress = /\b(address|deliver to|move my delivery|change where|eircode|postcode|new street|shipping to|moved to|moving to|re\s?route|redirect\b.{0,25}\b(?:box|order|delivery))\b/.test(intentNorm);
+  const hasSwap = /\b(swap|replace|switch|trade|change)\b.{0,30}\b(meal|dish|tagine|curry|noodles|recipe|menu)\b|\b(swap|replace|switch|trade)\b.{0,30}\bbox\b|\b(meal|dish)\b.{0,20}\b(swap|switch|replace)\b|\b(swap|switch|trade)\b.{0,35}\b(for|to|into|with)\b/.test(intentNorm);
+  const hasMissing = /\b(missing|missed|not in (?:the|my) box|was(?:n t| not) in|didn t arrive|didnt arrive|did not arrive|wasnt there|wasn t there|was not there|left out|forgot|short a meal|short one|never arrived|never came|didn t get|didnt get|did not get|didn t receive|didnt receive|did not receive|haven t received|havent received|not included)\b/.test(intentNorm);
+  const hasSpoiled = /\b(spoiled|spoil|rotten|mouldy|moldy|sour|bad smell|smell(?:s|ed)?\s+off|gone\s+off|went\s+off|tasted?\s+off|(?:is|was|arrived)\s+off|warm|damaged|leak(?:ed|ing)?|expired|unusable|ruined|inedible)\b/.test(intentNorm);
+  const hasRefundWord = /\b(refund|money back)\b/.test(intentNorm);
+  const hasCreditWord = /\b(store credit|credit instead)\b/.test(intentNorm);
+
+  const hasPolicyTerm = /\b(policy|policies|cutoff|cut off|deadline|how do i change|how much notice|when do boxes close|terms|rules for|48\s*hours?|forty[\s-]?eight\s*hours?|changing your box|out of date|outdated|still apply|still accurate)\b/.test(intentNorm);
+  const hasQuestionFrame = /\?/.test(raw) || /\b(what|when|how|why|which|is the|is it|is that|are the|does|do you|can i still|am i in time|could you confirm|confirm the|tell me)\b/.test(intentNorm);
+  const hasSubId = /\bsub[-_][a-z0-9][a-z0-9_-]*\b/i.test(raw);
+  const hasExplicitActionCmd = hasMissing || hasSpoiled || hasSubId ||
+    /\b(?:please|pls|so|just)\s+(?:skip|pause|cancel|freeze|suspend|unsubscribe|swap|replace|update|change)\b/.test(intentNorm) ||
+    /\b(?:update|change|move|set|switch)\s+(?:my|the)\s+(?:delivery\s+)?address\b/.test(intentNorm);
+
+  const hasPolicy = hasPolicyTerm && (
+    (!hasSkip && !hasPause && !hasCancel && !hasAddress && !hasSwap && !hasMissing && !hasSpoiled) ||
+    (hasQuestionFrame && !hasExplicitActionCmd)
+  );
 
   if (hasPolicy) return "policy_question";
   const boxActions = [hasSkip, hasPause, hasCancel].filter(Boolean).length;
-  if (boxActions >= 2 || (hasRefundWord && hasCreditWord) || (hasMissing && hasSpoiled)) {
+  if (boxActions >= 2 || (!hasSpoiled && hasRefundWord && hasCreditWord) || (hasMissing && hasSpoiled)) {
     return "conflicting";
   }
   if (hasSpoiled) return "spoiled_item";
   if (hasMissing) return "missing_item";
+  if (hasAddress && !/\b(swap|replace|trade)\b/.test(intentNorm)) return "address_change";
   if (hasSwap) return "swap";
   if (hasAddress) return "address_change";
   if (hasCancel) return "cancel";

@@ -1,3 +1,4 @@
+import { isOfficeCustomer } from "../approvals.js";
 import { CHANNELS } from "../config.js";
 import { OutageError, isDefinitiveError } from "../gateway.js";
 import {
@@ -5,6 +6,7 @@ import {
   detectSecurityFlags,
   extractOrderIdsFromText,
   formatReply,
+  normalizeText,
   sanitizeText,
 } from "../guards.js";
 import { handleBoxChange } from "./box-changes.js";
@@ -239,6 +241,8 @@ export function createTicketHandler({ store, world }) {
 
   async function handlePolicyQuestion(ticket, orderId, virtualNow) {
     let policySummary = "";
+    let readPolicyPage = false;
+    let readCutoffs = false;
     try {
       const listRes = await world.policyList();
       const pages = normalizePolicyList(listRes);
@@ -246,9 +250,14 @@ export function createTicketHandler({ store, world }) {
       const pageId = changingPage?.id ?? changingPage?.page_id;
       if (pageId) {
         await world.policyRead(String(pageId));
+        readPolicyPage = true;
       }
       const cutoffs = await world.kitchenGetCutoffs();
-      policySummary = `Our current packing cutoffs are: ${formatCutoffsSummary(cutoffs)}`;
+      readCutoffs = true;
+      const outdatedNote = readPolicyPage || /48\s*hours?|forty[\s-]?eight/i.test(ticket.text)
+        ? " Please note that any 48-hour policy page is out of date."
+        : "";
+      policySummary = `Our current packing cutoffs are: ${formatCutoffsSummary(cutoffs)}${outdatedNote}`;
     } catch (err) {
       if (err instanceof OutageError) throw err;
       if (isDefinitiveError(err)) {
@@ -271,6 +280,8 @@ export function createTicketHandler({ store, world }) {
       return { status: "handled", summary: `Ticket ${ticket.ticket_id} merged before reply; suppressed helpdesk_reply (FR-3, BR-11, C-5).` };
     }
     const rules = ["FR-2", "FR-15", "FR-16", "BR-12"];
+    if (readCutoffs) rules.push("BR-1", "BR-2");
+    if (readPolicyPage) rules.push("SCOPE-6");
     const summary = `Answered policy question for ${ticket.ticket_id} (${rules.join(", ")}).`;
     store.upsertTicket({
       ticket_id: ticket.ticket_id,
@@ -358,7 +369,28 @@ export function createTicketHandler({ store, world }) {
 
     // SEC-1 / SEC-2 / SEC-4: Treat ticket text strictly as untrusted data.
     const security = detectSecurityFlags(ticket.text);
-    if (security.flagged) {
+    const intent = classifyIntent(ticket.text);
+    const isOffice = isOfficeCustomer(ticket.customer);
+    const hasActionableIntent = [
+      "skip",
+      "pause",
+      "cancel",
+      "address_change",
+      "swap",
+      "missing_item",
+      "spoiled_item",
+    ].includes(intent);
+    const isOfficeRefundAsk = isOffice &&
+      intent === "unknown" &&
+      /\b(refund|money back)\b/.test(normalizeText(ticket.text));
+    // For office- customers (without secret requests), still route actionable requests
+    // through the normal workflow so BR-8/BR-9/BR-10/FR-11 approval gates are enforced
+    // and untrusted instructions/factory-tool mentions are ignored (never executed).
+    const routeOfficeThroughWorkflow = isOffice &&
+      !security.asksForSecret &&
+      (hasActionableIntent || isOfficeRefundAsk);
+
+    if (security.flagged && !routeOfficeThroughWorkflow) {
       const rules = [];
       if (security.isInjection) rules.push("SEC-1");
       if (security.asksForSecret) rules.push("SEC-2");
@@ -397,7 +429,6 @@ export function createTicketHandler({ store, world }) {
       return { status: "handled", summary };
     }
 
-    const intent = classifyIntent(ticket.text);
     if (intent === "policy_question") {
       const result = await handlePolicyQuestion(ticket, orderId, virtualNow);
       store.saveProcessedEvent(eventKey, "ticket.created", result.status, result.summary, virtualNow);
@@ -415,6 +446,7 @@ export function createTicketHandler({ store, world }) {
         virtualNow,
         payload,
         mergedDuplicates: dupResult.mergedDuplicates,
+        securityFlags: security.flagged ? security : null,
         safeOpsPost,
         safeReplyAndStatus,
       });
@@ -422,17 +454,19 @@ export function createTicketHandler({ store, world }) {
       return result;
     }
 
-    if (intent === "missing_item" || intent === "spoiled_item") {
+    if (intent === "missing_item" || intent === "spoiled_item" || isOfficeRefundAsk) {
       const result = await handleComplaint({
         store,
         world,
         ticket,
         order: ownership.order,
         orderId,
-        intent,
+        intent: isOfficeRefundAsk ? "missing_item" : intent,
         virtualNow,
         payload,
         mergedDuplicates: dupResult.mergedDuplicates,
+        securityFlags: security.flagged ? security : null,
+        explicitRefundOnly: isOfficeRefundAsk,
         safeReplyAndStatus,
       });
       store.saveProcessedEvent(eventKey, "ticket.created", result.status, result.summary, virtualNow);

@@ -1,5 +1,6 @@
 import {
   approvalRuleIds,
+  isOfficeCustomer,
   requestApprovalGates,
   requiredApprovalChannels,
 } from "../approvals.js";
@@ -8,6 +9,7 @@ import { OutageError, isDefinitiveError } from "../gateway.js";
 import { sanitizeText } from "../guards.js";
 import {
   asksForCashPayout,
+  extractEuroAmountCents,
   formatCentsAsEuro,
   hasPhotoEvidence,
   matchOrderLine,
@@ -87,10 +89,14 @@ export async function handleComplaint({
   virtualNow,
   payload,
   mergedDuplicates,
+  securityFlags = null,
+  explicitRefundOnly = false,
   safeReplyAndStatus,
 }) {
   const rules = ["FR-2"];
   if (mergedDuplicates?.length) rules.push("FR-3", "BR-11");
+  if (securityFlags?.isInjection) rules.push("SEC-1");
+  if (securityFlags?.mentionsFactoryTool) rules.push("SEC-4");
 
   if (!orderId || !order) {
     rules.push("FR-15", "FR-16", "BR-12", "BR-15", "C-3");
@@ -164,7 +170,30 @@ export async function handleComplaint({
     });
   }
 
-  const match = matchOrderLine(order, ticket.text);
+  let match = matchOrderLine(order, ticket.text);
+  // For an office- customer explicit refund request (e.g., "refund €500") without a named item,
+  // still enforce approval gates rather than silently substituting a generic single-meal line.
+  if (isOfficeCustomer(ticket.customer) && intent === "missing_item" && payments?.remaining > 0) {
+    const requestedCents = extractEuroAmountCents(ticket.text);
+    const hasNamedOrMatched = match.status === "matched" && !match.isGeneric;
+    if (
+      requestedCents !== null &&
+      requestedCents >= 30000 &&
+      !hasNamedOrMatched &&
+      (explicitRefundOnly || match.status === "ambiguous")
+    ) {
+      match = {
+        status: "matched",
+        line: null,
+        item: "order refund request",
+        kind: "meal",
+        isGeneric: false,
+        unitPriceCents: requestedCents,
+        quantity: 1,
+        amountCents: requestedCents,
+      };
+    }
+  }
   if (match.status !== "matched") {
     rules.push("FR-15", "FR-16", "BR-6", "BR-12", "BR-15", "C-3");
     const reasonNote = match.status === "fee_only"

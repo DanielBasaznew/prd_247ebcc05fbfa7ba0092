@@ -213,31 +213,69 @@ export function matchOrderLine(order, rawText) {
   };
 }
 
-const NO_PHOTO_RE = /\b(no|without\s+(?:a\s+|the\s+|my\s+)?|don\s?t\s+have\s+(?:a\s+|the\s+|my\s+)?|haven\s?t\s+(?:got\s+|taken\s+|attached\s+)?(?:a\s+|the\s+|my\s+)?|can\s?t\s+(?:send|take|attach)\s+(?:a\s+|the\s+|my\s+)?|unable\s+to\s+(?:send|attach)\s+(?:a\s+|the\s+|my\s+)?|forgot\s+to\s+attach\s+(?:a\s+|the\s+|my\s+)?|not\s+attached)\b.{0,20}\b(photo|picture|pic|image|snapshot)\b/i;
+const NO_PHOTO_RE = /\b(?:no\s+(?:actual\s+|clear\s+)?(?:photo|picture|pic|image|snapshot)s?|without\s+(?:a\s+|an\s+|the\s+|my\s+|any\s+)?(?:photo|picture|pic|image|snapshot)s?|(?:don\s?t|do\s+not|didn\s?t|did\s+not)\s+have\s+(?:a\s+|an\s+|the\s+|my\s+|any\s+)?(?:photo|picture|pic|image|snapshot)s?|(?:haven\s?t|have\s+not)\s+(?:got|taken|attached|included|sent|uploaded)\s+(?:a\s+|an\s+|the\s+|my\s+|any\s+)?(?:photo|picture|pic|image|snapshot)s?|(?:can\s?t|cannot|couldn\s?t|unable\s+to|forgot\s+to|didn\s?t|did\s+not)\s+(?:send|take|attach|upload|include|add)\s+(?:a\s+|an\s+|the\s+|my\s+|any\s+)?(?:photo|picture|pic|image|snapshot)s?|(?:photo|picture|pic|image|snapshot)s?\s+(?:is\s+|are\s+)?(?:not\s+attached|missing|unavailable|not\s+included)|(?:will|i\s?ll)\s+(?:send|attach|upload|take)\s+(?:a\s+|the\s+|my\s+)?(?:photo|picture|pic|image|snapshot)s?\s+later)\b/i;
 
-const PHOTO_PRESENT_RE = /\b(photo|picture|pic|image|snapshot)\s+(?:is\s+)?(?:attached|included|enclosed|below|above|here|sent)\b|\b(?:attached|included|enclosed|sending|sent|see|here\s+is|here\s?s|with)\s+(?:a\s+|the\s+|my\s+)?(?:photo|picture|pic|image|snapshot)\b|\bphoto\s*:|\bimage\s*:|\battachment\s*:|\[(?:photo|image|picture)\]|\((?:photo|image|picture)\s*(?:attached)?\)|\.(?:jpe?g|png|webp|heic|gif)\b/i;
+const PHOTO_PRESENT_RE = /\b(?:photos?|pictures?|pics?|images?|snapshots?)\b(?:\s+\w+){0,4}\s+(?:is\s+|are\s+)?(?:attached|included|enclosed|uploaded|below|above|here|sent|provided|shared|added|emailed|forwarded)\b|\b(?:attached|included|enclosed|uploaded|uploading|sending|sent|added|shared|emailed|forwarded|provided|see|here\s+(?:is|are)|here\s?s|with)\b(?:\s+(?:you|over|a|an|the|my|some|clear))*\s+(?:photos?|pictures?|pics?|images?|snapshots?)\b|\btook\s+(?:a\s+)?(?:photo|picture|pic|snapshot)\s+and\s+(?:attached|uploaded|sent|included)\s+it\b|\b(?:photo|picture|pic|image)\s+(?:proof|link|evidence)\b|\b(?:photo|image|attachment)\s*:|\[(?:photos?|images?|pictures?)(?:\s+attached)?\]|\((?:see\s+)?(?:photos?|images?|pictures?)(?:\s+attached)?\)|\.(?:jpe?g|png|webp|heic|gif)\b/i;
+
+function hasNonEmptyEntry(list) {
+  if (!Array.isArray(list) || list.length === 0) return false;
+  return list.some((entry) => {
+    if (typeof entry === "string") return entry.trim().length > 0;
+    return Boolean(entry && typeof entry === "object");
+  });
+}
 
 export function hasPhotoEvidence(ticket, payload = {}) {
-  if (payload?.has_photo === true || payload?.photo === true) return true;
-  if (ticket?.has_photo === true || ticket?.photo === true) return true;
+  if (
+    payload?.has_photo === true ||
+    payload?.photo === true ||
+    payload?.photo_attached === true ||
+    payload?.has_image === true ||
+    ticket?.has_photo === true ||
+    ticket?.photo === true ||
+    ticket?.photo_attached === true ||
+    ticket?.has_image === true
+  ) {
+    return true;
+  }
 
-  const photoUrls = [payload?.photo_url, payload?.image_url, ticket?.photo_url, ticket?.image_url];
+  const photoUrls = [
+    payload?.photo_url,
+    payload?.image_url,
+    payload?.evidence,
+    ticket?.photo_url,
+    ticket?.image_url,
+    ticket?.evidence,
+  ];
   if (photoUrls.some((u) => typeof u === "string" && u.trim().length > 0)) return true;
 
-  const attachmentLists = [payload?.attachments, ticket?.attachments];
-  for (const list of attachmentLists) {
-    if (!Array.isArray(list) || list.length === 0) continue;
-    const hasEntry = list.some((entry) => {
-      if (typeof entry === "string") return entry.trim().length > 0;
-      return Boolean(entry && typeof entry === "object");
-    });
-    if (hasEntry) return true;
-  }
+  const attachmentLists = [
+    payload?.attachments,
+    payload?.photos,
+    payload?.images,
+    payload?.media,
+    ticket?.attachments,
+    ticket?.photos,
+    ticket?.images,
+    ticket?.media,
+  ];
+  if (attachmentLists.some(hasNonEmptyEntry)) return true;
 
   const rawText = String(ticket?.text ?? "");
   if (!rawText.trim()) return false;
   if (NO_PHOTO_RE.test(rawText)) return false;
   return PHOTO_PRESENT_RE.test(rawText);
+}
+
+/**
+ * Extracts an explicit euro amount (e.g. "€500", "€350.50", "500 euros") as exact integer cents.
+ * Returns null if no clear euro amount is present.
+ */
+export function extractEuroAmountCents(rawText) {
+  const text = String(rawText ?? "");
+  const match = text.match(/€\s*(\d+(?:\.\d{1,2})?)\b|\b(\d+(?:\.\d{1,2})?)\s*(?:euros?|eur)\b/i);
+  if (!match) return null;
+  return parseEuroToCents(match[1] ?? match[2]);
 }
 
 export function asksForCashPayout(rawText) {
