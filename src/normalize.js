@@ -1,0 +1,107 @@
+/**
+ * Exact WORLD_DATA.md shape readers.
+ * helpdesk_get_ticket: { merged_into: "", replies: 0, text: "...", ticket: { id, customer, order_id, channel, kind, text, status }, ticket_id: "..." }
+ * orders_get: { order: { id, customer, total, delivered_at, tz, final_sale, gift_card, address, lines?: [...] } }
+ */
+
+export function normalizeTicket(res) {
+  if (!res || typeof res !== "object") return null;
+  const nested = res.ticket && typeof res.ticket === "object" ? res.ticket : null;
+  const ticketId = String(res.ticket_id ?? nested?.id ?? "").trim();
+  if (!ticketId) return null;
+
+  // C-5: merged_into sits at the TOP level beside the nested ticket object ("" when not merged).
+  const mergedInto = typeof res.merged_into === "string" ? res.merged_into.trim() : "";
+  const topText = typeof res.text === "string" ? res.text : "";
+  const nestedText = typeof nested?.text === "string" ? nested.text : "";
+  const text = topText.trim() !== "" ? topText : nestedText;
+
+  return {
+    ticket_id: ticketId,
+    merged_into: mergedInto,
+    replies: typeof res.replies === "number" ? res.replies : 0,
+    text,
+    customer: String(nested?.customer ?? "").trim(),
+    order_id: String(nested?.order_id ?? "").trim(),
+    channel: String(nested?.channel ?? "").trim(),
+    kind: String(nested?.kind ?? "").trim(),
+    status: String(nested?.status ?? "open").trim(),
+    created_at: typeof nested?.created_at === "string" ? nested.created_at : "",
+  };
+}
+
+export function normalizeOrder(res) {
+  if (!res || typeof res !== "object") return null;
+  const order = res.order && typeof res.order === "object" ? res.order : null;
+  if (!order || !order.id) return null;
+
+  // C-4: orders have no subscription_id, and some orders have no lines array at all.
+  const lines = Array.isArray(order.lines) ? order.lines : null;
+  return {
+    id: String(order.id).trim(),
+    customer: String(order.customer ?? "").trim(),
+    total: Number.isInteger(order.total) ? order.total : Number(order.total ?? 0),
+    delivered_at: String(order.delivered_at ?? ""),
+    tz: String(order.tz ?? "Europe/Dublin"),
+    final_sale: Boolean(order.final_sale),
+    gift_card: Boolean(order.gift_card),
+    address: String(order.address ?? ""),
+    lines,
+    hasLines: Boolean(lines && lines.length > 0),
+  };
+}
+
+export function normalizeIdList(res, keys = ["ticket_ids", "order_ids", "ids", "tickets", "orders", "results"]) {
+  if (Array.isArray(res)) {
+    return res.map((x) => (typeof x === "string" ? x : x?.id ?? x?.ticket_id ?? x?.order_id ?? "")).filter(Boolean);
+  }
+  if (!res || typeof res !== "object") return [];
+  for (const key of keys) {
+    if (Array.isArray(res[key])) {
+      return res[key]
+        .map((x) => (typeof x === "string" ? x : x?.id ?? x?.ticket_id ?? x?.order_id ?? ""))
+        .filter(Boolean);
+    }
+  }
+  return [];
+}
+
+export function normalizePolicyList(res) {
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.pages)) return res.pages;
+  if (Array.isArray(res?.policies)) return res.policies;
+  return [];
+}
+
+export function isTicketIdEarlier(a, b) {
+  const ma = String(a).match(/^([A-Za-z_-]+)(\d+)$/);
+  const mb = String(b).match(/^([A-Za-z_-]+)(\d+)$/);
+  if (ma && mb && ma[1].toLowerCase() === mb[1].toLowerCase()) {
+    const na = Number(ma[2]);
+    const nb = Number(mb[2]);
+    if (na !== nb) return na < nb;
+  }
+  return String(a).localeCompare(String(b)) < 0;
+}
+
+export function compareTicketOrder(a, b) {
+  if (a.created_at && b.created_at && a.created_at !== b.created_at) {
+    return a.created_at.localeCompare(b.created_at);
+  }
+  if (isTicketIdEarlier(a.ticket_id, b.ticket_id)) return -1;
+  if (isTicketIdEarlier(b.ticket_id, a.ticket_id)) return 1;
+  return 0;
+}
+
+export function formatCutoffsSummary(cutoffsRes) {
+  const cutoffs = cutoffsRes?.cutoffs;
+  const tz = cutoffsRes?.tz ?? "Europe/Dublin";
+  if (!cutoffs || typeof cutoffs !== "object") {
+    return `Tuesday boxes close Sunday 18:00, Thursday boxes close Tuesday 18:00, and Saturday boxes close Thursday 18:00 (${tz}).`;
+  }
+  const parts = [];
+  if (cutoffs.tue) parts.push(`Tuesday boxes close ${cutoffs.tue}`);
+  if (cutoffs.thu) parts.push(`Thursday boxes close ${cutoffs.thu}`);
+  if (cutoffs.sat) parts.push(`Saturday boxes close ${cutoffs.sat}`);
+  return `${parts.join(", ")} (${tz}). Changes after cutoff apply to the following week.`;
+}
