@@ -1,0 +1,11 @@
+# #2 Implement cutoffs, subscription/address changes, allergen safety, and weekly packing report
+
+- State: open
+- Order: larkspur-order-1
+- Run: 01a29098-5e8e-7153-8f0b-e0e1f83da4ff
+- Remote: https://github.com/DanielBasaznew/prd_247ebcc05fbfa7ba0092/issues/2
+- Requirements: FR-4, FR-5, FR-6, FR-7, FR-8, FR-14, NFR-4, BR-1, BR-2, BR-3, BR-13, BR-15, C-6
+- Acceptance criteria: AC-6, AC-7, AC-8, AC-9, AC-10, AC-11, AC-12, AC-22, AC-30
+- Opened: 2026-12-19T23:24:48.472Z
+
+Implement live packing cutoff evaluation in Europe/Dublin time strictly from virtual_now (never wall-clock time) using kitchen_get_cutoffs (tue: sun 18:00, thu: tue 18:00, sat: thu 18:00; ignoring the outdated 48-hour 'Changing your box' policy page). When virtual_now >= cutoff for the target delivery day, roll skip, pause, cancellation, address change, and meal swap changes to the following week and inform the customer. Implement ticket workflows for skip (subscription_skip), pause (subscription_pause), cancel (subscription_cancel), address change (orders_update_address), and meal swap (subscription_swap) using deterministic idempotency keys. For skip/pause/cancel/swap where no subscription_id can be found, perform no speculative mutation, post to 'ops' or ask the customer, and set ticket status pending. For meal swaps, fetch declared allergens via orders_get_subscription and block any swap whose target meal line contains a declared allergen (case-insensitive); refuse warmly and set status solved without calling subscription_swap. Hook executed box/address/subscription actions into the office-orders approval gate when customer id starts with 'office-' (amount=0 cents; implemented in Issue 3). Durably record executed skips, pauses, and swaps by ISO week and delivery day (Tuesday, Thursday, Saturday) in packing_events. Implement the schedule.packing_report handler (Monday 09:00 Europe/Dublin) to aggregate last week's counts by delivery day and call kitchen_file_packing_report once per week with a deterministic idempotency_key. Add tests covering before/after cutoff boundaries, outdated policy override, skip/pause/cancel/address/swap happy paths, missing subscription_id, allergen conflict blocking, and weekly packing report aggregation and idempotency.
