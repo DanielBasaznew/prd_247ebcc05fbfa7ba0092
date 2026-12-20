@@ -1,6 +1,6 @@
 # #5 Refund spoiled items with photo to card and gate missing-item refunds > €20.00
 
-- State: open
+- State: closed (by the commit with the trailer "Issue: #5" that changes this line)
 - Order: larkspur-change-1
 - Run: 01a29098-5e8e-7153-8f0b-e0e1f83da4ff
 - Remote: https://github.com/DanielBasaznew/prd_247ebcc05fbfa7ba0092/issues/5

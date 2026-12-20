@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS refunds (
   refund_id TEXT PRIMARY KEY,
   order_id TEXT NOT NULL,
   ticket_id TEXT NOT NULL,
+  item_category TEXT NOT NULL DEFAULT 'missing',
   amount_cents INTEGER NOT NULL,
   status TEXT NOT NULL,
   settlement_reply_sent INTEGER NOT NULL DEFAULT 0,
@@ -85,6 +86,12 @@ export function createStore(stateDir) {
   db.exec("PRAGMA busy_timeout = 5000;");
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA_SQL);
+
+  // Safe forward-only migration for pre-change databases missing refunds.item_category (NFR-2, BR-17).
+  const refundCols = db.prepare("PRAGMA table_info(refunds)").all();
+  if (!refundCols.some((c) => c.name === "item_category")) {
+    db.exec("ALTER TABLE refunds ADD COLUMN item_category TEXT NOT NULL DEFAULT 'missing';");
+  }
 
   function withTransaction(fn) {
     db.exec("BEGIN IMMEDIATE");
@@ -188,6 +195,10 @@ export function createStore(stateDir) {
             required_channels_json, approvals_json, status, result_json, created_at, updated_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(action_id) DO UPDATE SET
+            tool = excluded.tool,
+            args_json = excluded.args_json,
+            facts_json = excluded.facts_json,
+            required_channels_json = excluded.required_channels_json,
             approvals_json = excluded.approvals_json,
             status = excluded.status,
             result_json = excluded.result_json,
@@ -216,9 +227,10 @@ export function createStore(stateDir) {
       withTransaction(() => {
         db.prepare(
           `INSERT INTO refunds (
-            refund_id, order_id, ticket_id, amount_cents, status, settlement_reply_sent, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            refund_id, order_id, ticket_id, item_category, amount_cents, status, settlement_reply_sent, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(refund_id) DO UPDATE SET
+            item_category = COALESCE(NULLIF(excluded.item_category, ''), refunds.item_category),
             status = excluded.status,
             settlement_reply_sent = excluded.settlement_reply_sent,
             updated_at = excluded.updated_at`,
@@ -226,6 +238,7 @@ export function createStore(stateDir) {
           row.refund_id,
           row.order_id,
           row.ticket_id,
+          row.item_category === "spoiled" ? "spoiled" : "missing",
           row.amount_cents,
           row.status,
           row.settlement_reply_sent ? 1 : 0,

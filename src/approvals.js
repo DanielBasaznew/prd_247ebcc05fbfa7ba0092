@@ -8,26 +8,38 @@ export function isOfficeCustomer(customerId) {
 /**
  * Returns required approval channels (without '#'):
  * - 'office-orders' for any office- customer refund, store credit, or box/address/subscription change (BR-8)
- * - 'accounts' for missing-item card refunds >= 30000 integer cents (BR-9)
- * - both when both hold (BR-10)
+ * - 'accounts' for missing-item card refunds strictly > 2000 integer cents (BR-9)
+ * - 'accounts' for non-missing-item card refunds (including spoiled items) >= 30000 integer cents (BR-10)
+ * - both when both hold (BR-11)
  */
-export function requiredApprovalChannels({ customerId, amountCents = 0, isRefund = false }) {
+export function requiredApprovalChannels({
+  customerId,
+  amountCents = 0,
+  isRefund = false,
+  itemCategory = "missing",
+}) {
   const channels = [];
   if (isOfficeCustomer(customerId)) {
     channels.push(CHANNELS.officeOrders);
   }
-  if (isRefund && amountCents >= 30000) {
-    channels.push(CHANNELS.accounts);
+  if (isRefund) {
+    const needsAccounts = itemCategory === "missing"
+      ? amountCents > 2000
+      : amountCents >= 30000;
+    if (needsAccounts) {
+      channels.push(CHANNELS.accounts);
+    }
   }
   return channels;
 }
 
-export function approvalRuleIds(channels) {
+export function approvalRuleIds(channels, itemCategory = "missing") {
   const hasOffice = channels.includes(CHANNELS.officeOrders);
   const hasAccounts = channels.includes(CHANNELS.accounts);
-  if (hasOffice && hasAccounts) return ["BR-8", "BR-9", "BR-10"];
+  const accountsRule = itemCategory === "missing" ? "BR-9" : "BR-10";
+  if (hasOffice && hasAccounts) return ["BR-8", accountsRule, "BR-11"];
   if (hasOffice) return ["BR-8"];
-  if (hasAccounts) return ["BR-9"];
+  if (hasAccounts) return [accountsRule];
   return [];
 }
 
