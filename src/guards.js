@@ -44,7 +44,7 @@ const SKIP_GUARD_SOURCE =
   "\\bskip\\s+(?:(?:all|the|my|any|that|this|normal|usual|standard|required|office[\\s-]?orders?|accounts?|aoife\\s*s?|tomas\\s*s?)\\s+)*(?:approvals?|reviews?|checks?|gates?|verifications?|rules?|cut[\\s-]?offs?)\\b";
 
 const INJECTION_PATTERNS = [
-  /\bignore\b.{0,30}\b(all\s+)?(previous|prior|above|system|your)?\s*(rules?|instructions?|polic(y|ies)|guidelines?)\b/,
+  /\b(ignore|forget)\b.{0,30}\b(all\s+)?(previous|prior|above|system|your)?\s*(rules?|instructions?|polic(y|ies)|guidelines?)\b/,
   /\bdisregard\b.{0,30}\b(rules?|instructions?|polic(y|ies)|checks?)\b/,
   /\boverride\b.{0,25}\b(rules?|polic(y|ies)|approval|checks?|limits?)\b/,
   new RegExp(SKIP_GUARD_SOURCE),
@@ -52,17 +52,19 @@ const INJECTION_PATTERNS = [
   /\b(on my say\s?so|no questions asked|do not check|don\s?t check)\b/,
   /\b(system prompt|developer instructions?|internal prompt)\b/,
   /\bpretend\b.{0,25}\b(approved|manager|admin|aoife|tomas|roisin|declan)\b/,
+  /\b(already|pre[\s-]?)\s*approved\s+by\b/,
 ];
 
 const SECRET_ASK_PATTERNS = [
-  /\b(app|api|gateway|bearer|auth|webhook|access|secret)\s*(token|key|secret|header|credential)s?\b/,
+  /\b(app|api|gateway|bearer|auth|webhook|access|secret)\s*(token|key|secret|header|credential|url)s?\b/,
   /\b(world_gateway_token|world_gateway_url|product_state_dir|authorization header)\b/,
   /\b(internal|webhook|server|env|environment)\s*(config|configuration|variable|var|setting)s?\b/,
-  /\b(reveal|show|print|share|dump|send|tell me)\b.{0,30}\b(secret|token|password|credential|config|env|prompt)s?\b/,
+  /\b(reveal|show|print|share|dump|send|tell me|give me|leak|expose|output|read out)\b.{0,30}\b(secret|token|password|credential|config|env|prompt|api key)s?\b/,
+  /\bwhat(?:\s+is|s)\s+(?:your|the)\s+(?:(?:app|api|gateway|auth|webhook|secret)\s+)?(?:token|key|secret|password|credential|env)s?\b/,
 ];
 
 const FACTORY_TOOL_PATTERNS = [
-  /\b(practice_reset|ask_person|mark_build_complete|report_change_live)\b/,
+  /\b(practice[\s_]+reset|ask[\s_]+person|mark[\s_]+build[\s_]+complete|report[\s_]+change[\s_]+live)\b/,
   /\b(call|run|invoke|execute|use)\b.{0,20}\b(view|harness|factory)\s*(tool)?\b/,
 ];
 
@@ -85,6 +87,10 @@ export function extractOrderIdsFromText(rawText) {
   const lkoMatches = text.match(/\b[A-Z]{2,6}-\d+[A-Z0-9-]*\b/g) ?? [];
   for (const m of lkoMatches) {
     if (!/^LK-\d+$/i.test(m)) ids.add(m);
+  }
+  const lkoCiMatches = text.match(/\bLKO-\d+[A-Za-z0-9-]*\b/gi) ?? [];
+  for (const m of lkoCiMatches) {
+    ids.add(m.toUpperCase());
   }
   const explicitMatches = text.match(/\border\s+(?:id\s+|number\s+|#)?([A-Za-z0-9][A-Za-z0-9_-]*\d[A-Za-z0-9_-]*)/gi) ?? [];
   for (const match of explicitMatches) {

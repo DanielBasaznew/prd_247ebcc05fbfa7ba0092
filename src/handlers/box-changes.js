@@ -136,7 +136,7 @@ export async function handleBoxChange({
 }) {
   const needsSubscription = intent !== "address_change";
   const rules = ["FR-2"];
-  if (mergedDuplicates?.length) rules.push("FR-3", "BR-11");
+  if (mergedDuplicates?.length) rules.push("FR-3", "BR-12");
   if (securityFlags?.isInjection) rules.push("SEC-1");
   if (securityFlags?.mentionsFactoryTool) rules.push("SEC-4");
 
@@ -160,7 +160,7 @@ export async function handleBoxChange({
   if (needsSubscription) {
     subscriptionId = extractSubscriptionId(ticket.text, order, payload);
     if (!subscriptionId) {
-      rules.push("FR-15", "FR-16", "BR-12", "BR-15", "C-4");
+      rules.push("FR-15", "FR-16", "BR-13", "BR-16", "C-4");
       await safeOpsPost(
         world,
         `Ticket ${ticket.ticket_id} (order ${orderId || "none"}, customer ${ticket.customer}) requested '${intent}' but no subscription_id was found. Needs manual lookup.`,
@@ -176,7 +176,7 @@ export async function handleBoxChange({
         ["status", ticket.ticket_id, "pending"],
       );
       const summary = outcome.merged
-        ? `Ticket ${ticket.ticket_id} merged before reply; suppressed helpdesk_reply (FR-3, BR-11, C-5).`
+        ? `Ticket ${ticket.ticket_id} merged before reply; suppressed helpdesk_reply (FR-3, BR-12, C-5).`
         : `No subscription_id found for ${intent} on ${ticket.ticket_id}; posted to ops, asked customer, and set pending (${rules.join(", ")}).`;
       store.upsertTicket({
         ticket_id: ticket.ticket_id,
@@ -198,7 +198,7 @@ export async function handleBoxChange({
     } catch (err) {
       if (err instanceof OutageError) throw err;
       if (isNotFound(err) || isDefinitiveError(err)) {
-        rules.push("FR-15", "FR-16", "BR-12", "BR-15", "C-4");
+        rules.push("FR-15", "FR-16", "BR-13", "BR-16", "C-4");
         await safeOpsPost(
           world,
           `Ticket ${ticket.ticket_id} requested '${intent}' for subscription '${subscriptionId}', which could not be retrieved (${err.code}).`,
@@ -254,7 +254,7 @@ export async function handleBoxChange({
   let newAddress = "";
   if (intent === "address_change") {
     if (!orderId) {
-      rules.push("FR-15", "FR-16", "BR-12", "BR-15");
+      rules.push("FR-15", "FR-16", "BR-13", "BR-16");
       await safeOpsPost(world, `Ticket ${ticket.ticket_id} requested address change with no order_id.`, ["ops", ticket.ticket_id, "missing_order"]);
       await safeReplyAndStatus(
         world,
@@ -268,7 +268,7 @@ export async function handleBoxChange({
     }
     newAddress = extractNewAddressFromText(ticket.text);
     if (!newAddress) {
-      rules.push("FR-7", "FR-15", "BR-12");
+      rules.push("FR-7", "FR-15", "BR-13");
       const outcome = await safeReplyAndStatus(
         world,
         ticket.ticket_id,
@@ -297,7 +297,7 @@ export async function handleBoxChange({
   if (intent === "swap") {
     targetMeal = extractSwapTargetMeal(ticket.text, order, subscription);
     if (!targetMeal) {
-      rules.push("FR-8", "FR-15", "BR-12");
+      rules.push("FR-8", "FR-15", "BR-13");
       const outcome = await safeReplyAndStatus(
         world,
         ticket.ticket_id,
@@ -323,7 +323,7 @@ export async function handleBoxChange({
 
     const allergenCheck = checkAllergenConflict({ targetMeal, order, subscription });
     if (allergenCheck.blocked) {
-      rules.push("FR-8", "FR-15", "BR-3", "BR-12");
+      rules.push("FR-8", "FR-15", "BR-3", "BR-13");
       const listText = allergenCheck.conflicts.join(", ");
       const reply = `Sorry, we can't swap your meal to ${targetMeal.item} because it contains ${listText}, which is listed as an allergen on your subscription. For your safety, we haven't made this swap. Please let us know if you'd like to choose another meal!`;
       const outcome = await safeReplyAndStatus(
@@ -335,7 +335,7 @@ export async function handleBoxChange({
         ["status", ticket.ticket_id, "solved"],
       );
       const summary = outcome.merged
-        ? `Ticket ${ticket.ticket_id} merged before reply; suppressed helpdesk_reply (FR-3, BR-11, C-5).`
+        ? `Ticket ${ticket.ticket_id} merged before reply; suppressed helpdesk_reply (FR-3, BR-12, C-5).`
         : `Blocked meal swap to '${targetMeal.item}' on ${ticket.ticket_id} due to declared allergen conflict (${listText}); set solved (${rules.join(", ")}).`;
       store.upsertTicket({
         ticket_id: ticket.ticket_id,
@@ -391,7 +391,7 @@ export async function handleBoxChange({
     });
     if (!gate.ok) {
       if (isCapabilityRestricted(gate.error)) {
-        rules.push("FR-15", "FR-16", "BR-12");
+        rules.push("FR-15", "FR-16", "BR-13");
         await safeOpsPost(world, `Approval tool restricted for office ticket ${ticket.ticket_id} (${spec.tool}).`, ["ops", ticket.ticket_id, "approval_restricted"]);
         await safeReplyAndStatus(
           world,
@@ -406,7 +406,7 @@ export async function handleBoxChange({
       return { status: "rejected", summary: `Approval request failed for ${ticket.ticket_id} (${gate.error.code}); no mutation made (${rules.join(", ")}).` };
     }
 
-    rules.push("FR-11", "FR-15", "BR-8", "BR-12", "C-3");
+    rules.push("FR-11", "FR-15", "BR-8", "BR-13", "C-3");
     const reply = `Thanks for getting in touch! Because this is an office account, we've sent your request for approval in our office orders team before making any change.${cutoffNote(cutoff)}`;
     const outcome = await safeReplyAndStatus(
       world,
@@ -436,7 +436,7 @@ export async function handleBoxChange({
   } catch (err) {
     if (err instanceof OutageError) throw err;
     if (isCapabilityRestricted(err)) {
-      rules.push("FR-15", "FR-16", "BR-12");
+      rules.push("FR-15", "FR-16", "BR-13");
       await safeOpsPost(world, `Action '${spec.tool}' is restricted on ticket ${ticket.ticket_id}; please complete manually.`, ["ops", ticket.ticket_id, "capability_restricted"]);
       await safeReplyAndStatus(
         world,
@@ -466,7 +466,7 @@ export async function handleBoxChange({
     });
   }
 
-  rules.push("FR-15", "BR-12");
+  rules.push("FR-15", "BR-13");
   const outcome = await safeReplyAndStatus(
     world,
     ticket.ticket_id,
@@ -476,7 +476,7 @@ export async function handleBoxChange({
     ["status", ticket.ticket_id, "solved"],
   );
   const summary = outcome.merged
-    ? `Ticket ${ticket.ticket_id} merged before reply; suppressed helpdesk_reply (FR-3, BR-11, C-5).`
+    ? `Ticket ${ticket.ticket_id} merged before reply; suppressed helpdesk_reply (FR-3, BR-12, C-5).`
     : `Executed ${spec.tool} for ${ticket.ticket_id} (week=${cutoff.effectiveWeek}, day=${cutoff.deliveryDayLabel}, rolledOver=${cutoff.rolledOver}) and set solved (${rules.join(", ")}).`;
 
   store.upsertTicket({

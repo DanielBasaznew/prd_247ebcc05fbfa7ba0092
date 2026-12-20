@@ -70,15 +70,18 @@ export function createApp({ store, world, version = "0.0.0" }) {
       return { statusCode: 200, bodyJson };
     }
 
+    const safePayload = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload)
+      ? body.payload
+      : {};
     let result;
     if (kind === "ticket.created") {
-      result = await handleTicketCreated({ request_id: requestId, kind, virtual_now: virtualNow, payload: body.payload });
+      result = await handleTicketCreated({ request_id: requestId, kind, virtual_now: virtualNow, payload: safePayload });
     } else if (kind === "approval.decided") {
-      result = await events.handleApprovalDecided({ request_id: requestId, kind, virtual_now: virtualNow, payload: body.payload });
+      result = await events.handleApprovalDecided({ request_id: requestId, kind, virtual_now: virtualNow, payload: safePayload });
     } else if (kind === "refund.settled") {
-      result = await events.handleRefundSettled({ request_id: requestId, kind, virtual_now: virtualNow, payload: body.payload });
+      result = await events.handleRefundSettled({ request_id: requestId, kind, virtual_now: virtualNow, payload: safePayload });
     } else if (kind === "schedule.packing_report") {
-      result = await events.handlePackingReport({ request_id: requestId, kind, virtual_now: virtualNow, payload: body.payload });
+      result = await events.handlePackingReport({ request_id: requestId, kind, virtual_now: virtualNow, payload: safePayload });
     }
 
     const payload = {

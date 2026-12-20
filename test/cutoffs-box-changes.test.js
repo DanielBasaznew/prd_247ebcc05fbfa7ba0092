@@ -380,7 +380,7 @@ describe("cutoffs, subscription/address changes, allergens, and packing report",
     assert.deepEqual(swapCall.facts, ["swap", "LK-SW-OK", "sub-sw1", "chicken tagine"]);
   });
 
-  it("posts to ops and sets pending without mutating when subscription_id is missing (AC-30, BR-15)", async () => {
+  it("posts to ops and sets pending without mutating when subscription_id is missing (AC-37, BR-16)", async () => {
     worldState.orders.set("LKO-NOSUB", makeOrderResponse({ id: "LKO-NOSUB", customer: "cust-ns1" }));
     worldState.tickets.set("LK-NOSUB", makeTicketResponse({
       id: "LK-NOSUB",
@@ -397,7 +397,7 @@ describe("cutoffs, subscription/address changes, allergens, and packing report",
     });
     assert.equal(res.status, 200);
     assert.equal(res.json.status, "handled");
-    assert.match(res.json.summary, /BR-15/);
+    assert.match(res.json.summary, /BR-16/);
     const slice = ctx.calls.slice(start);
     assert.equal(slice.some((c) => c.tool.startsWith("subscription_")), false);
     assert.equal(slice.find((c) => c.tool === "teamchat_post").args.channel, "ops");

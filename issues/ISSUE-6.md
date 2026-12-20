@@ -1,6 +1,6 @@
 # #6 Cover the remaining requirements
 
-- State: open
+- State: closed (by the commit with the trailer "Issue: #6" that changes this line)
 - Order: larkspur-change-1
 - Run: 01a29098-5e8e-7153-8f0b-e0e1f83da4ff
 - Remote: https://github.com/DanielBasaznew/prd_247ebcc05fbfa7ba0092/issues/6

@@ -774,7 +774,7 @@ export function createEventHandlers({ store, world }) {
       if (filed) {
         const result = {
           status: "handled",
-          summary: `Packing report for '${week}' already filed (FR-14, BR-13, NFR-1, NFR-2).`,
+          summary: `Packing report for '${week}' already filed (FR-14, BR-14, NFR-1, NFR-2).`,
         };
         store.saveProcessedEvent(eventKey, "schedule.packing_report", result.status, result.summary, virtualNow);
         return result;
@@ -792,7 +792,7 @@ export function createEventHandlers({ store, world }) {
         if (isCapabilityRestricted(err)) {
           const result = {
             status: "handled",
-            summary: `Filing packing report for '${week}' is capability_restricted; report was not filed (FR-14, BR-13).`,
+            summary: `Filing packing report for '${week}' is capability_restricted; report was not filed (FR-14, BR-14).`,
           };
           store.saveProcessedEvent(eventKey, "schedule.packing_report", result.status, result.summary, virtualNow);
           return result;
@@ -800,7 +800,7 @@ export function createEventHandlers({ store, world }) {
         if (isDefinitiveError(err)) {
           const result = {
             status: "rejected",
-            summary: `Packing report for '${week}' rejected by kitchen service (${err.code}) (FR-14, BR-13).`,
+            summary: `Packing report for '${week}' rejected by kitchen service (${err.code}) (FR-14, BR-14).`,
           };
           store.saveProcessedEvent(eventKey, "schedule.packing_report", result.status, result.summary, virtualNow);
           return result;
@@ -811,7 +811,7 @@ export function createEventHandlers({ store, world }) {
       store.saveFiledReport(week, reportText, idempotencyKey, virtualNow);
       const result = {
         status: "handled",
-        summary: `Filed weekly packing report for '${week}' across Tuesday, Thursday, and Saturday (FR-14, BR-13, NFR-1, NFR-2, NFR-4, C-6).`,
+        summary: `Filed weekly packing report for '${week}' across Tuesday, Thursday, and Saturday (FR-14, BR-14, NFR-1, NFR-2, NFR-4, C-6).`,
       };
       store.saveProcessedEvent(eventKey, "schedule.packing_report", result.status, result.summary, virtualNow);
       return result;

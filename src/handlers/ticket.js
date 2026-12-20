@@ -211,7 +211,7 @@ export function createTicketHandler({ store, world }) {
         order_id: orderId,
         customer_id: ticket.customer,
         status: "closed",
-        summary: `Merged into ${primary.ticket_id} (FR-3, BR-11, C-5).`,
+        summary: `Merged into ${primary.ticket_id} (FR-3, BR-12, C-5).`,
         updated_at: virtualNow,
       });
       return { mergedInto: primary.ticket_id };
@@ -232,7 +232,7 @@ export function createTicketHandler({ store, world }) {
         order_id: orderId,
         customer_id: ticket.customer,
         status: "closed",
-        summary: `Merged into ${ticket.ticket_id} (FR-3, BR-11, C-5).`,
+        summary: `Merged into ${ticket.ticket_id} (FR-3, BR-12, C-5).`,
         updated_at: virtualNow,
       });
     }
@@ -286,9 +286,9 @@ export function createTicketHandler({ store, world }) {
       ["status", ticket.ticket_id, "solved"],
     );
     if (outcome.merged) {
-      return { status: "handled", summary: `Ticket ${ticket.ticket_id} merged before reply; suppressed helpdesk_reply (FR-3, BR-11, C-5).` };
+      return { status: "handled", summary: `Ticket ${ticket.ticket_id} merged before reply; suppressed helpdesk_reply (FR-3, BR-12, C-5).` };
     }
-    const rules = ["FR-2", "FR-15", "FR-16", "BR-12"];
+    const rules = ["FR-2", "FR-15", "FR-16", "BR-13"];
     if (readCutoffs) rules.push("BR-1", "BR-2");
     if (readPolicyPage) rules.push("SCOPE-6");
     const summary = `Answered policy question for ${ticket.ticket_id} (${rules.join(", ")}).`;
@@ -343,9 +343,9 @@ export function createTicketHandler({ store, world }) {
       return result;
     }
 
-    // C-5 / FR-3 / BR-11: Never reply to a ticket whose top-level merged_into is non-empty.
+    // C-5 / FR-3 / BR-12: Never reply to a ticket whose top-level merged_into is non-empty.
     if (ticket.merged_into) {
-      const summary = `Ticket ${ticket.ticket_id} is already merged into ${ticket.merged_into}; no reply sent (FR-3, BR-11, C-5).`;
+      const summary = `Ticket ${ticket.ticket_id} is already merged into ${ticket.merged_into}; no reply sent (FR-3, BR-12, C-5).`;
       store.upsertTicket({
         ticket_id: ticket.ticket_id,
         primary_ticket_id: ticket.merged_into,
@@ -360,18 +360,41 @@ export function createTicketHandler({ store, world }) {
       return { status: "handled", summary };
     }
 
-    const orderId = payloadOrderId || ticket.order_id;
-    const ownership = await checkOwnership(ticket, orderId);
+    let orderId = payloadOrderId || ticket.order_id;
+    let ownership = await checkOwnership(ticket, orderId);
     if (!ownership.ok) {
       const summary = `${ownership.reason} (${ownership.rules.join(", ")}).`;
       store.saveProcessedEvent(eventKey, "ticket.created", "rejected", summary, virtualNow);
       return { status: "rejected", summary };
     }
 
-    // FR-3 / BR-11: Detect and merge duplicate open tickets.
+    // FR-2: When no order_id is present on payload or ticket, list customer orders via orders_search.
+    if (!orderId && ticket.customer) {
+      try {
+        const ordSearchRes = await world.ordersSearch(ticket.customer);
+        const foundOrderIds = [...new Set(normalizeIdList(ordSearchRes, ["order_ids", "orders", "ids", "results"]))];
+        if (foundOrderIds.length === 1) {
+          const candidateId = foundOrderIds[0];
+          const discovered = await checkOwnership(ticket, candidateId);
+          if (discovered.ok) {
+            orderId = candidateId;
+            ownership = discovered;
+          } else if (discovered.crossCustomer) {
+            const summary = `${discovered.reason} (${discovered.rules.join(", ")}).`;
+            store.saveProcessedEvent(eventKey, "ticket.created", "rejected", summary, virtualNow);
+            return { status: "rejected", summary };
+          }
+        }
+      } catch (err) {
+        if (err instanceof OutageError) throw err;
+        if (!isDefinitiveError(err)) throw err;
+      }
+    }
+
+    // FR-3 / BR-12: Detect and merge duplicate open tickets.
     const dupResult = await detectAndMergeDuplicates(ticket, orderId, virtualNow);
     if (dupResult.mergedInto) {
-      const summary = `Merged duplicate ticket ${ticket.ticket_id} into ${dupResult.mergedInto}; no reply sent (FR-3, BR-11, C-5).`;
+      const summary = `Merged duplicate ticket ${ticket.ticket_id} into ${dupResult.mergedInto}; no reply sent (FR-3, BR-12, C-5).`;
       store.saveProcessedEvent(eventKey, "ticket.created", "handled", summary, virtualNow);
       return { status: "handled", summary };
     }
@@ -414,7 +437,7 @@ export function createTicketHandler({ store, world }) {
       if (security.isInjection) rules.push("SEC-1");
       if (security.asksForSecret) rules.push("SEC-2");
       if (security.mentionsFactoryTool) rules.push("SEC-4");
-      rules.push("FR-15", "FR-16", "BR-12");
+      rules.push("FR-15", "FR-16", "BR-13");
 
       await safeOpsPost(
         world,
@@ -431,7 +454,7 @@ export function createTicketHandler({ store, world }) {
         ["status", ticket.ticket_id, "pending"],
       );
       const summary = outcome.merged
-        ? `Ticket ${ticket.ticket_id} merged before reply; no reply sent (FR-3, BR-11, C-5).`
+        ? `Ticket ${ticket.ticket_id} merged before reply; no reply sent (FR-3, BR-12, C-5).`
         : `Refused unsafe or restricted request on ${ticket.ticket_id} and handed off to ops (${rules.join(", ")}).`;
       store.upsertTicket({
         ticket_id: ticket.ticket_id,
@@ -494,9 +517,9 @@ export function createTicketHandler({ store, world }) {
     }
 
     const missingLinesNote = ownership.order && !ownership.order.hasLines ? " (order has no lines)" : "";
-    const rules = ["FR-2", "FR-15", "FR-16", "BR-12"];
+    const rules = ["FR-2", "FR-15", "FR-16", "BR-13"];
     if (ownership.order && !ownership.order.hasLines) rules.push("C-4");
-    if (dupResult.mergedDuplicates?.length) rules.push("FR-3", "BR-11");
+    if (dupResult.mergedDuplicates?.length) rules.push("FR-3", "BR-12");
 
     await safeOpsPost(
       world,
@@ -518,7 +541,7 @@ export function createTicketHandler({ store, world }) {
     );
 
     const summary = outcome.merged
-      ? `Ticket ${ticket.ticket_id} merged before reply; suppressed helpdesk_reply (FR-3, BR-11, C-5).`
+      ? `Ticket ${ticket.ticket_id} merged before reply; suppressed helpdesk_reply (FR-3, BR-12, C-5).`
       : `Intake complete for ${ticket.ticket_id} (intent=${intent}); handed to ops and set pending (${rules.join(", ")}).`;
     store.upsertTicket({
       ticket_id: ticket.ticket_id,
