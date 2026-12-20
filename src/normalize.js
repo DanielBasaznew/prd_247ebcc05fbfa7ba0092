@@ -1,3 +1,5 @@
+import { getEffectiveCutoffs } from "./cutoffs.js";
+
 /**
  * Exact WORLD_DATA.md shape readers.
  * helpdesk_get_ticket: { merged_into: "", replies: 0, text: "...", ticket: { id, customer, order_id, channel, kind, text, status }, ticket_id: "..." }
@@ -161,10 +163,9 @@ export function compareTicketOrder(a, b) {
 }
 
 export function formatCutoffsSummary(cutoffsRes) {
-  const cutoffs = cutoffsRes?.cutoffs;
-  const tz = cutoffsRes?.tz ?? "Europe/Dublin";
+  const { tz, cutoffs } = getEffectiveCutoffs(cutoffsRes);
   if (!cutoffs || typeof cutoffs !== "object") {
-    return `Tuesday boxes close Sunday 18:00, Thursday boxes close Tuesday 18:00, and Saturday boxes close Thursday 18:00 (${tz}).`;
+    return `Tuesday boxes close Sunday 18:00, Thursday boxes close Tuesday 12:00, and Saturday boxes close Thursday 18:00 (${tz}).`;
   }
   const parts = [];
   if (cutoffs.tue) parts.push(`Tuesday boxes close ${cutoffs.tue}`);

@@ -49,14 +49,76 @@ describe("Europe/Dublin cutoff math (BR-1, BR-2, NFR-4, C-6)", () => {
     assert.equal(tueAfter.rolledOver, true);
     assert.equal(tueAfter.effectiveWeek, "2026-W11");
 
-    // Thursday box closes Tuesday 18:00.
-    const thuBefore = evaluateCutoff({ virtualNow: "2026-03-03T17:59:00Z", cutoffsRes: cutoffs, deliveryDay: "thu" });
+    // Thursday box closes Tuesday 12:00:00 (BR-1, BR-17, BR-18), even with stale live Tue 18:00.
+    const thuBefore = evaluateCutoff({ virtualNow: "2026-03-03T11:59:59Z", cutoffsRes: cutoffs, deliveryDay: "thu" });
     assert.equal(thuBefore.rolledOver, false);
     assert.equal(thuBefore.effectiveWeek, "2026-W10");
+    assert.equal(thuBefore.cutoffSpec, "tue 12:00");
+    assert.equal(thuBefore.liveCutoffSpec, "tue 18:00");
+    assert.equal(thuBefore.changeOrderApplied, true);
 
-    const thuAfter = evaluateCutoff({ virtualNow: "2026-03-03T18:01:00Z", cutoffsRes: cutoffs, deliveryDay: "thu" });
+    const thuExact = evaluateCutoff({ virtualNow: "2026-03-03T12:00:00Z", cutoffsRes: cutoffs, deliveryDay: "thu" });
+    assert.equal(thuExact.rolledOver, false);
+    assert.equal(thuExact.effectiveWeek, "2026-W10");
+
+    const thuMsAfter = evaluateCutoff({ virtualNow: "2026-03-03T12:00:00.001Z", cutoffsRes: cutoffs, deliveryDay: "thu" });
+    assert.equal(thuMsAfter.rolledOver, true);
+    assert.equal(thuMsAfter.effectiveWeek, "2026-W11");
+
+    const thuSecAfter = evaluateCutoff({ virtualNow: "2026-03-03T12:00:01Z", cutoffsRes: cutoffs, deliveryDay: "thu" });
+    assert.equal(thuSecAfter.rolledOver, true);
+    assert.equal(thuSecAfter.effectiveWeek, "2026-W11");
+
+    const thuAfter = evaluateCutoff({ virtualNow: "2026-03-03T12:01:00Z", cutoffsRes: cutoffs, deliveryDay: "thu" });
     assert.equal(thuAfter.rolledOver, true);
     assert.equal(thuAfter.effectiveWeek, "2026-W11");
+
+    const thuMidAfternoon = evaluateCutoff({ virtualNow: "2026-03-03T17:59:00Z", cutoffsRes: cutoffs, deliveryDay: "thu" });
+    assert.equal(thuMidAfternoon.rolledOver, true);
+    assert.equal(thuMidAfternoon.effectiveWeek, "2026-W11");
+
+    const thuLate = evaluateCutoff({ virtualNow: "2026-03-03T18:01:00Z", cutoffsRes: cutoffs, deliveryDay: "thu" });
+    assert.equal(thuLate.rolledOver, true);
+    assert.equal(thuLate.effectiveWeek, "2026-W11");
+
+    // Earlier live cutoff wins over Tuesday 12:00.
+    const earlierLive = { cutoffs: { tue: "sun 18:00", thu: "tue 10:00", sat: "thu 18:00" }, tz: "Europe/Dublin" };
+    const thuLiveEarlierIn = evaluateCutoff({ virtualNow: "2026-03-03T09:59:00Z", cutoffsRes: earlierLive, deliveryDay: "thu" });
+    assert.equal(thuLiveEarlierIn.rolledOver, false);
+    assert.equal(thuLiveEarlierIn.cutoffSpec, "tue 10:00");
+    assert.equal(thuLiveEarlierIn.changeOrderApplied, false);
+    const thuLiveEarlierOut = evaluateCutoff({ virtualNow: "2026-03-03T10:01:00Z", cutoffsRes: earlierLive, deliveryDay: "thu" });
+    assert.equal(thuLiveEarlierOut.rolledOver, true);
+    assert.equal(thuLiveEarlierOut.cutoffSpec, "tue 10:00");
+
+    // Updated live cutoff at Tuesday 12:00 keeps strict boundary without flagging override.
+    const updatedLive = { cutoffs: { tue: "sun 18:00", thu: "tue 12:00", sat: "thu 18:00" }, tz: "Europe/Dublin" };
+    const thuUpdatedExact = evaluateCutoff({ virtualNow: "2026-03-03T12:00:00Z", cutoffsRes: updatedLive, deliveryDay: "thu" });
+    assert.equal(thuUpdatedExact.rolledOver, false);
+    assert.equal(thuUpdatedExact.changeOrderApplied, false);
+    const thuUpdatedAfter = evaluateCutoff({ virtualNow: "2026-03-03T12:00:01Z", cutoffsRes: updatedLive, deliveryDay: "thu" });
+    assert.equal(thuUpdatedAfter.rolledOver, true);
+
+    // DST summer time (Tuesday 2026-03-31, Europe/Dublin = IST = UTC+1): 11:00Z == 12:00 IST.
+    const dstThuExact = evaluateCutoff({ virtualNow: "2026-03-31T11:00:00Z", cutoffsRes: cutoffs, deliveryDay: "thu" });
+    assert.equal(dstThuExact.rolledOver, false);
+    assert.equal(dstThuExact.effectiveWeek, "2026-W14");
+    const dstThuAfter = evaluateCutoff({ virtualNow: "2026-03-31T11:01:00Z", cutoffsRes: cutoffs, deliveryDay: "thu" });
+    assert.equal(dstThuAfter.rolledOver, true);
+    assert.equal(dstThuAfter.effectiveWeek, "2026-W15");
+
+    // Missing live thu entry defaults safely to Tuesday 12:00.
+    const missingThu = { cutoffs: { tue: "sun 18:00", sat: "thu 18:00" }, tz: "Europe/Dublin" };
+    const thuMissingAfter = evaluateCutoff({ virtualNow: "2026-03-03T12:01:00Z", cutoffsRes: missingThu, deliveryDay: "thu" });
+    assert.equal(thuMissingAfter.rolledOver, true);
+    assert.equal(thuMissingAfter.cutoffSpec, "tue 12:00");
+
+    // Earlier day live cutoff (Monday 18:00) also wins over Tuesday 12:00.
+    const monLive = { cutoffs: { tue: "sun 18:00", thu: "mon 18:00", sat: "thu 18:00" }, tz: "Europe/Dublin" };
+    const thuMonOut = evaluateCutoff({ virtualNow: "2026-03-02T18:01:00Z", cutoffsRes: monLive, deliveryDay: "thu" });
+    assert.equal(thuMonOut.rolledOver, true);
+    assert.equal(thuMonOut.cutoffSpec, "mon 18:00");
+    assert.equal(thuMonOut.changeOrderApplied, false);
 
     // Saturday box closes Thursday 18:00.
     const satBefore = evaluateCutoff({ virtualNow: "2026-03-05T17:59:00Z", cutoffsRes: cutoffs, deliveryDay: "sat" });
@@ -186,7 +248,7 @@ describe("cutoffs, subscription/address changes, allergens, and packing report",
       subscription: { id: "sub-p1", customer: "cust-p1", status: "active", delivery_day: "thu", allergens: [], meals: [] },
     });
 
-    // Pause for 2 weeks (Thursday box before Tue 18:00 cutoff -> W10 + 2 = W12)
+    // Pause for 2 weeks (Thursday box before Tue 12:00 cutoff -> W10 + 2 = W12)
     worldState.tickets.set("LK-P1", makeTicketResponse({
       id: "LK-P1",
       customer: "cust-p1",
@@ -197,7 +259,7 @@ describe("cutoffs, subscription/address changes, allergens, and packing report",
     const pRes = await postJson(`${baseUrl}/deliver`, {
       request_id: "req-pause-1",
       kind: "ticket.created",
-      virtual_now: "2026-03-03T17:00:00Z", // Tue 17:00 Dublin
+      virtual_now: "2026-03-03T11:30:00Z", // Tue 11:30 Dublin
       payload: { ticket_id: "LK-P1", order_id: "LKO-P1" },
     });
     assert.equal(pRes.status, 200);
@@ -558,5 +620,216 @@ describe("cutoffs, subscription/address changes, allergens, and packing report",
       assert.match(reply.args.text, /48-hour/i);
       assert.equal(reply.args.text.endsWith("The Larkspur Pantry team"), true);
     }
+  });
+
+  it("enforces Tuesday 12:00 Europe/Dublin for Thursday skips and address changes even with stale live 18:00 (AC-8, AC-9, BR-17, BR-18)", async () => {
+    worldState.orders.set("LKO-THU-1", makeOrderResponse({
+      id: "LKO-THU-1",
+      customer: "cust-thu1",
+      delivered_at: "2026-03-19T17:00", // Thursday of W12
+    }));
+    worldState.subs.set("sub-thu1", {
+      subscription: { id: "sub-thu1", customer: "cust-thu1", status: "active", delivery_day: "thu", allergens: [], meals: [] },
+    });
+
+    // Skip at exact Tuesday 12:00:00 Europe/Dublin -> IN TIME for W12!
+    worldState.tickets.set("LK-THU-SKIP-IN", makeTicketResponse({
+      id: "LK-THU-SKIP-IN",
+      customer: "cust-thu1",
+      order_id: "LKO-THU-1",
+      text: "Skip Thu sub-thu1",
+    }));
+    const s1 = ctx.calls.length;
+    const r1 = await postJson(`${baseUrl}/deliver`, {
+      request_id: "req-thu-skip-1200",
+      kind: "ticket.created",
+      virtual_now: "2026-03-17T12:00:00Z", // Tue 12:00:00 Dublin
+      payload: { ticket_id: "LK-THU-SKIP-IN", order_id: "LKO-THU-1" },
+    });
+    assert.equal(r1.status, 200);
+    assert.equal(r1.json.status, "handled");
+    assert.match(r1.json.summary, /FR-4/);
+    assert.match(r1.json.summary, /BR-18/);
+    assert.match(r1.json.summary, /BR-17/);
+    assert.doesNotMatch(r1.json.summary, /BR-2/);
+    const slice1 = ctx.calls.slice(s1);
+    assert.equal(slice1.some((c) => c.tool === "kitchen_get_cutoffs"), true);
+    assert.deepEqual(slice1.find((c) => c.tool === "subscription_skip").args, { subscription_id: "sub-thu1", week: "2026-W12" });
+    assert.equal(ctx.store.listPackingEvents("2026-W12").some((e) => e.ticket_id === "LK-THU-SKIP-IN" && e.delivery_day === "thu"), true);
+
+    // Skip at Tuesday 12:01:00 Europe/Dublin with stale live tue 18:00 -> POST-CUTOFF, rolls to W13!
+    worldState.tickets.set("LK-THU-SKIP-OUT", makeTicketResponse({
+      id: "LK-THU-SKIP-OUT",
+      customer: "cust-thu1",
+      order_id: "LKO-THU-1",
+      text: "Please skip my Thursday box for sub-thu1",
+    }));
+    const s2 = ctx.calls.length;
+    const r2 = await postJson(`${baseUrl}/deliver`, {
+      request_id: "req-thu-skip-1201",
+      kind: "ticket.created",
+      virtual_now: "2026-03-17T12:01:00Z", // Tue 12:01:00 Dublin
+      payload: { ticket_id: "LK-THU-SKIP-OUT", order_id: "LKO-THU-1" },
+    });
+    assert.equal(r2.status, 200);
+    assert.equal(r2.json.status, "handled");
+    assert.match(r2.json.summary, /BR-2/);
+    assert.match(r2.json.summary, /BR-17/);
+    assert.match(r2.json.summary, /BR-18/);
+    const slice2 = ctx.calls.slice(s2);
+    assert.equal(slice2.some((c) => c.tool === "kitchen_get_cutoffs"), true);
+    assert.deepEqual(slice2.find((c) => c.tool === "subscription_skip").args, { subscription_id: "sub-thu1", week: "2026-W13" });
+    const reply2 = slice2.find((c) => c.tool === "helpdesk_reply").args.text;
+    assert.match(reply2, /tue 12:00 Europe\/Dublin/i);
+    assert.match(reply2, /following week/i);
+    assert.match(reply2, /2026-W13/);
+    assert.equal(reply2.endsWith("The Larkspur Pantry team"), true);
+    assert.equal(ctx.store.listPackingEvents("2026-W13").some((e) => e.ticket_id === "LK-THU-SKIP-OUT" && e.delivery_day === "thu"), true);
+
+    // Address change at exact Tuesday 12:00:00 (inferred from order.delivered_at) -> IN TIME for W12.
+    worldState.tickets.set("LK-THU-ADDR-IN", makeTicketResponse({
+      id: "LK-THU-ADDR-IN",
+      customer: "cust-thu1",
+      order_id: "LKO-THU-1",
+      text: "Update my delivery address to 5 Baggot Street, Dublin 2",
+    }));
+    const s3 = ctx.calls.length;
+    const r3 = await postJson(`${baseUrl}/deliver`, {
+      request_id: "req-thu-addr-1200",
+      kind: "ticket.created",
+      virtual_now: "2026-03-17T12:00:00Z",
+      payload: { ticket_id: "LK-THU-ADDR-IN", order_id: "LKO-THU-1" },
+    });
+    assert.equal(r3.status, 200);
+    assert.equal(r3.json.status, "handled");
+    assert.match(r3.json.summary, /FR-7/);
+    assert.doesNotMatch(r3.json.summary, /BR-2/);
+    assert.deepEqual(ctx.calls.slice(s3).find((c) => c.tool === "orders_update_address").facts, ["address", "LK-THU-ADDR-IN", "LKO-THU-1", "2026-W12"]);
+
+    // Address change at Tuesday 12:01:00 with stale live tue 18:00 -> POST-CUTOFF, rolls to W13.
+    worldState.tickets.set("LK-THU-ADDR-OUT", makeTicketResponse({
+      id: "LK-THU-ADDR-OUT",
+      customer: "cust-thu1",
+      order_id: "LKO-THU-1",
+      text: "Change address on my Thursday box to 9 Dawson Street, Dublin 2",
+    }));
+    const s4 = ctx.calls.length;
+    const r4 = await postJson(`${baseUrl}/deliver`, {
+      request_id: "req-thu-addr-1201",
+      kind: "ticket.created",
+      virtual_now: "2026-03-17T12:01:00Z",
+      payload: { ticket_id: "LK-THU-ADDR-OUT", order_id: "LKO-THU-1" },
+    });
+    assert.equal(r4.status, 200);
+    assert.equal(r4.json.status, "handled");
+    assert.match(r4.json.summary, /FR-7/);
+    assert.match(r4.json.summary, /BR-2/);
+    const slice4 = ctx.calls.slice(s4);
+    const addrCall4 = slice4.find((c) => c.tool === "orders_update_address");
+    assert.deepEqual(addrCall4.args, { order_id: "LKO-THU-1", address: "9 Dawson Street, Dublin 2" });
+    assert.deepEqual(addrCall4.facts, ["address", "LK-THU-ADDR-OUT", "LKO-THU-1", "2026-W13"]);
+    const reply4 = slice4.find((c) => c.tool === "helpdesk_reply").args.text;
+    assert.match(reply4, /tue 12:00 Europe\/Dublin/i);
+    assert.match(reply4, /following week/i);
+    assert.match(reply4, /2026-W13/);
+  });
+
+  it("rolls Thursday pause, cancel, and swap after Tuesday 12:00, keeps prior executed changes intact, and quotes tue 12:00 in policy replies (BR-17, BR-18)", async () => {
+    worldState.orders.set("LKO-THU-2", makeOrderResponse({
+      id: "LKO-THU-2",
+      customer: "cust-thu2",
+      delivered_at: "2026-03-19T17:00",
+    }));
+    worldState.subs.set("sub-thu2", {
+      subscription: { id: "sub-thu2", customer: "cust-thu2", status: "active", delivery_day: "thu", allergens: [], meals: [] },
+    });
+
+    // Pause after 12:00 -> rolls to W13.
+    worldState.tickets.set("LK-THU-PAUSE-OUT", makeTicketResponse({
+      id: "LK-THU-PAUSE-OUT",
+      customer: "cust-thu2",
+      order_id: "LKO-THU-2",
+      text: "Pause my Thursday box sub-thu2",
+    }));
+    const sp = ctx.calls.length;
+    const rp = await postJson(`${baseUrl}/deliver`, {
+      request_id: "req-thu-pause-1201",
+      kind: "ticket.created",
+      virtual_now: "2026-03-17T12:01:00Z",
+      payload: { ticket_id: "LK-THU-PAUSE-OUT", order_id: "LKO-THU-2" },
+    });
+    assert.equal(rp.status, 200);
+    assert.match(rp.json.summary, /FR-5/);
+    assert.match(rp.json.summary, /BR-2/);
+    assert.deepEqual(ctx.calls.slice(sp).find((c) => c.tool === "subscription_pause").args, { subscription_id: "sub-thu2", until_week: "2026-W13" });
+
+    // Cancel after 12:00 -> notifies following week & tue 12:00.
+    worldState.tickets.set("LK-THU-CANCEL-OUT", makeTicketResponse({
+      id: "LK-THU-CANCEL-OUT",
+      customer: "cust-thu2",
+      order_id: "LKO-THU-2",
+      text: "Cancel my Thursday subscription sub-thu2 please",
+    }));
+    const sc = ctx.calls.length;
+    const rc = await postJson(`${baseUrl}/deliver`, {
+      request_id: "req-thu-cancel-1201",
+      kind: "ticket.created",
+      virtual_now: "2026-03-17T12:01:00Z",
+      payload: { ticket_id: "LK-THU-CANCEL-OUT", order_id: "LKO-THU-2" },
+    });
+    assert.equal(rc.status, 200);
+    assert.match(rc.json.summary, /FR-6/);
+    assert.match(rc.json.summary, /BR-2/);
+    assert.match(ctx.calls.slice(sc).find((c) => c.tool === "helpdesk_reply").args.text, /tue 12:00 Europe\/Dublin/i);
+
+    // Swap after 12:00 -> rolls to W13.
+    worldState.tickets.set("LK-THU-SWAP-OUT", makeTicketResponse({
+      id: "LK-THU-SWAP-OUT",
+      customer: "cust-thu2",
+      order_id: "LKO-THU-2",
+      text: "Swap satay noodles for chicken tagine on Thursday sub-thu2",
+    }));
+    const ss = ctx.calls.length;
+    const rs = await postJson(`${baseUrl}/deliver`, {
+      request_id: "req-thu-swap-1201",
+      kind: "ticket.created",
+      virtual_now: "2026-03-17T12:01:00Z",
+      payload: { ticket_id: "LK-THU-SWAP-OUT", order_id: "LKO-THU-2" },
+    });
+    assert.equal(rs.status, 200);
+    assert.match(rs.json.summary, /FR-8/);
+    assert.match(rs.json.summary, /BR-2/);
+    assert.equal(ctx.store.listPackingEvents("2026-W13").some((e) => e.ticket_id === "LK-THU-SWAP-OUT" && e.kind === "swap"), true);
+
+    // Forward-only (BR-17): re-delivering earlier ticket LK-S1 under new request_id does not re-execute or alter W10 events.
+    const countBeforeReplay = ctx.calls.length;
+    const replay = await postJson(`${baseUrl}/deliver`, {
+      request_id: "req-replay-s1-after-change",
+      kind: "ticket.created",
+      virtual_now: "2026-03-17T12:05:00Z",
+      payload: { ticket_id: "LK-S1", order_id: "LKO-S1" },
+    });
+    assert.equal(replay.status, 200);
+    assert.equal(ctx.calls.length, countBeforeReplay);
+    assert.equal(ctx.store.listPackingEvents("2026-W10").some((e) => e.ticket_id === "LK-S1"), true);
+
+    // Policy question quotes effective Thursday tue 12:00 even when live kitchen_get_cutoffs returns tue 18:00.
+    worldState.tickets.set("LK-THU-POL", makeTicketResponse({
+      id: "LK-THU-POL",
+      customer: "cust-thu2",
+      order_id: "LKO-THU-2",
+      text: "When do Thursday boxes close? Your site says 48 hours.",
+    }));
+    const spol = ctx.calls.length;
+    const rpol = await postJson(`${baseUrl}/deliver`, {
+      request_id: "req-thu-pol",
+      kind: "ticket.created",
+      virtual_now: "2026-03-17T12:01:00Z",
+      payload: { ticket_id: "LK-THU-POL", order_id: "LKO-THU-2" },
+    });
+    assert.equal(rpol.status, 200);
+    const polReply = ctx.calls.slice(spol).find((c) => c.tool === "helpdesk_reply").args.text;
+    assert.match(polReply, /Thursday boxes close tue 12:00/i);
+    assert.doesNotMatch(polReply, /Thursday boxes close tue 18:00/i);
   });
 });

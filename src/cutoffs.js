@@ -40,8 +40,16 @@ export const DELIVERY_DAY_LABELS = Object.freeze({
 
 const DEFAULT_CUTOFF_SPECS = Object.freeze({
   tue: "sun 18:00",
-  thu: "tue 18:00",
+  thu: "tue 12:00",
   sat: "thu 18:00",
+});
+
+const THU_CHANGE_ORDER_CUTOFF_SPEC = "tue 12:00";
+const THU_CHANGE_ORDER_CUTOFF = Object.freeze({
+  dow: 2,
+  hour: 12,
+  minute: 0,
+  raw: THU_CHANGE_ORDER_CUTOFF_SPEC,
 });
 
 const ISO_WEEK_RE = /^(\d{4})-W(0[1-9]|[1-4]\d|5[0-3])$/;
@@ -57,7 +65,7 @@ export function getLocalParts(isoString, timeZone = DUBLIN_TZ) {
   if (!raw) return null;
 
   // Handle naive local timestamps (e.g. "2026-03-06T17:00") directly in wall time.
-  const naive = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+  const naive = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?$/);
   if (naive) {
     const year = Number(naive[1]);
     const month = Number(naive[2]);
@@ -65,8 +73,9 @@ export function getLocalParts(isoString, timeZone = DUBLIN_TZ) {
     const hour = Number(naive[4] ?? "0");
     const minute = Number(naive[5] ?? "0");
     const second = Number(naive[6] ?? "0");
+    const ms = naive[7] ? Number(naive[7].padEnd(3, "0")) : 0;
     const dow = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-    return { year, month, day, hour, minute, second, dow, timeZone };
+    return { year, month, day, hour, minute, second, ms, dow, timeZone };
   }
 
   const parsed = new Date(raw);
@@ -93,8 +102,9 @@ export function getLocalParts(isoString, timeZone = DUBLIN_TZ) {
   const hour = Number(parts.hour === "24" ? "0" : parts.hour);
   const minute = Number(parts.minute);
   const second = Number(parts.second);
+  const ms = parsed.getUTCMilliseconds();
   const dow = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-  return { year, month, day, hour, minute, second, dow, timeZone };
+  return { year, month, day, hour, minute, second, ms, dow, timeZone };
 }
 
 function addCalendarDays(parts, deltaDays) {
@@ -115,6 +125,7 @@ function localTupleMs(parts) {
     parts.hour ?? 0,
     parts.minute ?? 0,
     parts.second ?? 0,
+    parts.ms ?? 0,
   );
 }
 
@@ -206,6 +217,36 @@ export function resolveTargetDeliveryDay({ mentionedDay, subscriptionDay, delive
   return "tue";
 }
 
+function cutoffOffsetSeconds(targetDow, rule) {
+  const daysBefore = ((targetDow - rule.dow + 7) % 7) || 7;
+  return -daysBefore * 86400 + rule.hour * 3600 + rule.minute * 60;
+}
+
+function getEffectiveCutoffRuleForDay(dayKey, liveRule) {
+  if (dayKey !== "thu") {
+    return { rule: liveRule, changeOrderApplied: false };
+  }
+  const targetDow = DELIVERY_KEY_TO_DOW.thu;
+  const liveOffset = cutoffOffsetSeconds(targetDow, liveRule);
+  const changeOrderOffset = cutoffOffsetSeconds(targetDow, THU_CHANGE_ORDER_CUTOFF);
+  if (changeOrderOffset < liveOffset) {
+    return { rule: THU_CHANGE_ORDER_CUTOFF, changeOrderApplied: true };
+  }
+  return { rule: liveRule, changeOrderApplied: false };
+}
+
+export function getEffectiveCutoffs(cutoffsRes) {
+  const { tz, rules } = parseCutoffsResponse(cutoffsRes);
+  return {
+    tz,
+    cutoffs: {
+      tue: getEffectiveCutoffRuleForDay("tue", rules.tue).rule.raw,
+      thu: getEffectiveCutoffRuleForDay("thu", rules.thu).rule.raw,
+      sat: getEffectiveCutoffRuleForDay("sat", rules.sat).rule.raw,
+    },
+  };
+}
+
 export function evaluateCutoff({ virtualNow, cutoffsRes, deliveryDay, deliveredAt = "" }) {
   const { tz, rules } = parseCutoffsResponse(cutoffsRes);
   const localNow = getLocalParts(virtualNow, tz);
@@ -220,12 +261,13 @@ export function evaluateCutoff({ virtualNow, cutoffsRes, deliveryDay, deliveredA
     tz,
   });
   const targetDow = DELIVERY_KEY_TO_DOW[dayKey];
-  const rule = rules[dayKey];
+  const liveRule = rules[dayKey];
+  const { rule: effectiveRule, changeOrderApplied } = getEffectiveCutoffRuleForDay(dayKey, liveRule);
 
   let targetDate;
   if (deliveredAt) {
     const dParts = getLocalParts(deliveredAt, tz);
-    if (dParts && dParts.dow === targetDow && localTupleMs(dParts) >= localTupleMs({ ...localNow, hour: 0, minute: 0, second: 0 })) {
+    if (dParts && dParts.dow === targetDow && localTupleMs(dParts) >= localTupleMs({ ...localNow, hour: 0, minute: 0, second: 0, ms: 0 })) {
       targetDate = { year: dParts.year, month: dParts.month, day: dParts.day, dow: dParts.dow };
     }
   }
@@ -234,12 +276,16 @@ export function evaluateCutoff({ virtualNow, cutoffsRes, deliveryDay, deliveredA
     targetDate = addCalendarDays(localNow, daysAhead);
   }
 
-  const daysBefore = ((targetDow - rule.dow + 7) % 7) || 7;
+  const daysBefore = ((targetDow - effectiveRule.dow + 7) % 7) || 7;
   const cutoffDate = addCalendarDays(targetDate, -daysBefore);
-  const cutoffLocal = { ...cutoffDate, hour: rule.hour, minute: rule.minute, second: 0 };
+  const cutoffLocal = { ...cutoffDate, hour: effectiveRule.hour, minute: effectiveRule.minute, second: 0, ms: 0 };
 
-  const isAfterOrAtCutoff = localTupleMs(localNow) >= localTupleMs(cutoffLocal);
-  const effectiveDate = isAfterOrAtCutoff ? addCalendarDays(targetDate, 7) : targetDate;
+  // BR-18: Thursday requests arriving strictly after Tuesday 12:00:00 Europe/Dublin roll to next week.
+  // Tuesday and Saturday keep the existing boundary comparison.
+  const isPostCutoff = dayKey === "thu"
+    ? localTupleMs(localNow) > localTupleMs(cutoffLocal)
+    : localTupleMs(localNow) >= localTupleMs(cutoffLocal);
+  const effectiveDate = isPostCutoff ? addCalendarDays(targetDate, 7) : targetDate;
   const originalWeek = getIsoWeek(targetDate);
   const effectiveWeek = getIsoWeek(effectiveDate);
 
@@ -247,10 +293,13 @@ export function evaluateCutoff({ virtualNow, cutoffsRes, deliveryDay, deliveredA
     deliveryDay: dayKey,
     deliveryDayLabel: DELIVERY_DAY_LABELS[dayKey],
     tz,
-    cutoffSpec: rule.raw,
+    cutoffSpec: effectiveRule.raw,
+    liveCutoffSpec: liveRule.raw,
     cutoffLocalText: formatLocalDateTime(cutoffLocal),
-    isAfterOrAtCutoff,
-    rolledOver: isAfterOrAtCutoff,
+    changeOrderApplied,
+    isAfterOrAtCutoff: isPostCutoff,
+    isPostCutoff,
+    rolledOver: isPostCutoff,
     originalDate: formatIsoDate(targetDate),
     originalWeek,
     effectiveDate: formatIsoDate(effectiveDate),

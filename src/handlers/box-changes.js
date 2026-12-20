@@ -247,6 +247,8 @@ export async function handleBoxChange({
   });
 
   rules.push("NFR-4", "BR-1", "C-6");
+  if (cutoff.deliveryDay === "thu") rules.push("BR-18");
+  if (cutoff.changeOrderApplied) rules.push("BR-17");
   if (cutoff.rolledOver) rules.push("BR-2");
 
   let newAddress = "";
