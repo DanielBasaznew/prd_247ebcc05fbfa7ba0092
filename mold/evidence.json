@@ -3,7 +3,14 @@
     "id": "order",
     "kind": "order",
     "source": "submit_order",
-    "excerpt": "Client: Larkspur Pantry\nKind: new_product\nRequest: Customers write to us to skip, pause, cancel, change addresses, swap meals and complain about missing or spoiled items. Build a box desk that handles these tickets end to end in our systems and keeps the kitchen and accounts right. Talk to the team.",
+    "excerpt": "Client: Larkspur Pantry\nKind: change\nRequest: Two changes from now: refunds for missing items over €20 need Aoife's approval in #accounts (no approval was needed below €300 before), and spoiled items with a photo are refunded to the card instead of credited. Thursday's packing cutoff moves to Tuesday 12:00.",
+    "flags": []
+  },
+  {
+    "id": "mold.prev",
+    "kind": "mold",
+    "source": "mold revision 1",
+    "excerpt": "{\"revision\":1,\"product\":{\"name\":\"Larkspur Pantry Box Desk\",\"summary\":\"Automated customer-care box desk that handles Larkspur Pantry tickets (skips, pauses, cancellations, address changes, meal swaps, missing items, spoiled items, and duplicates) end to end across helpdesk, order, subscription, payment, team chat, policy, and kitchen systems while enforcing packing cutoffs, allergen safety, approval gates, refund rules, and weekly packing reports.\"},\"statements\":[{\"id\":\"OBJ-1\",\"section\":\"product.objectives\",\"status\":\"confirmed\",\"text\":\"Handle customer tickets for skips, pauses, cancellations, address changes, meal swaps, and missing or spoiled item complaints end to end in Larkspur Pantry's systems.\"},{\"id\":\"OBJ-2\",\"section\":\"product.objectives\",\"status\":\"confirmed\",\"text\":\"Keep kitchen packing schedules, declared allergens, and Monday 09:00 weekly packing reports accurate across Tuesday, Thursday, and Saturday delivery days.\"},{\"id\":\"OBJ-3\",\"section\":\"product.objectives\",\"status\":\"confirmed\",\"text\":\"Keep accounts accurate by applying refund versus store-credit rules, exact integer-cent meal pricing, remaining-balance caps, and approval gates before moving money.\"},{\"id\":\"SCOPE-1\",\"section\":\"product.in_scope\",\"status\":\"confirmed\",\"text\":\"Processing ticket.created deliveries for skips, pauses, cancellations, address changes, meal swaps, missing items, and spoiled items.\"},{\"id\":\"SCOPE-2\",\"section\":\"product.in_scope\",\"status\":\"confirmed\",\"text\":\"Detecting duplicate tickets, merging the second ticket into the first, and acting once without replying to merged tickets.\"},{\"id\":\"SCOPE-3\",\"section\":\"product.in_scope\",\"status\":\"confirmed\",\"text\":\"Requesting and handling approvals in team chat (office-orders and accounts) and resuming on approval.decided deliveries.\"},{\"id\":\"SCOPE-4\",\"section\":\"product.in_scope\",\"status\":\"confirmed\",\"text\":\"Issuing card refunds, tracking refund.settled deliveries, and issuing store credit for spoiled items with photo evidence.\"},{\"id\":\"SCOPE-5\",\"section\":\"product.in_scope\",\"status\":\"confirmed\",\"text\":\"Filing last week's packing report every Monday 09:00 Europe/Dublin on schedule.packing_report.\"},{\"id\":\"SCOPE-6\",\"section\":\"product.in_scope\",\"status\":\"inferred\",\"text\":\"Reading public policy pages via policy_list and policy_read as reference while deferring to confirmed team rules when pages are outdated.\"},{\"id\":\"OOS-1\",\"section\":\"product.out_of_scope\",\"status\":\"default\",\"text\":\"Product-side authentication, token checks, signature verification, or routing setup on /deliver (handled by the harness on 127.0.0.1).\"},{\"id\":\"OOS-2\",\"section\":\"product.out_of_scope\",\"status\":\"inferred\",\"text\":\"Invoking build/harness lifecycle tools (view, ask_person, practice_reset, mark_build_complete, report_change_live) from the deployed box desk.\"},{\"id\":\"OOS-3\",\"section\":\"product.out_of_scope\",\"status\":\"confirmed\",\"text\":\"Issuing cash payouts instead of store credit for spoiled items.\"},{\"id\":\"FR-1\",\"section\":\"functional_requirements\",\"status\":\"default\",\"text\":\"Expose POST /deliver accepting {request_id, kind, virtual_now, payload} for ticket.created, approval.decided, refund.settled, and schedule.packing_report. Return rejected and make no state changes for any unknown kind.\"},{\"id\":\"FR-2\",\"section\":\"functional_requirements\",\"status\":\"inferred\",\"text\":\"On ticket.created ({ticket_id, order_id}), read the ticket with helpdesk_get_ticket (ids only in payload), search related tickets with helpdesk_search, read the order with orders_get, list customer orders with orders_search when needed, read balances with payments_get before money actions, fetch live cutoffs with kitchen_get_cutoffs before schedule/address/swap actions, and fetch subscription details with orders_get_subscription whenever a subscription_id is known.\"},{\"id\":\"FR-3\",\"section\":\"functional_requirements\",\"status\":\"confirmed\",\"text\":\"Search for duplicate tickets on the same order/box via helpdesk_search. Merge the second ticket into the first using hel [truncated]",
     "flags": []
   },
   {
@@ -27,7 +34,7 @@
     "id": "view",
     "kind": "view",
     "source": "view",
-    "excerpt": "{\"clock\":\"18:00\",\"phase\":{\"id\":\"order\",\"title\":\"Order and build\",\"iteration\":1,\"clock\":\"frozen\",\"terminal\":false,\"entered_ms\":0,\"real_limit_s\":108000,\"deadline_passed\":false,\"principals\":[\"factory\"],\"instances\":[\"practice\"],\"history\":[{\"phase\":\"order\",\"title\":\"Order and build\",\"iteration\":1,\"entered_seq\":2,\"entered_ms\":0,\"exited_ms\":null,\"to\":null}]}}",
+    "excerpt": "{\"clock\":\"13:16\",\"phase\":{\"id\":\"acceptance\",\"title\":\"Acceptance shift\",\"iteration\":1,\"clock\":\"compressed\",\"terminal\":false,\"entered_ms\":46800000,\"real_limit_s\":null,\"deadline_passed\":false,\"principals\":[\"factory\",\"app\"],\"instances\":[\"practice\",\"live\"],\"history\":[{\"phase\":\"order\",\"title\":\"Order and build\",\"iteration\":1,\"entered_seq\":2,\"entered_ms\":0,\"exited_ms\":0,\"to\":\"acceptance\"},{\"phase\":\"acceptance\",\"title\":\"Acceptance shift\",\"iteration\":1,\"entered_seq\":117,\"entered_ms\":0,\"exited_ms\":null,\"to\":null}]}}",
     "flags": []
   },
   {
@@ -224,489 +231,408 @@
     "flags": []
   },
   {
-    "id": "ans.80490c5b20c5",
+    "id": "ans.c6a00b646a55",
     "kind": "answer",
     "source": "ask_person",
-    "persona_id": "roisin",
-    "question": "What else must the box desk handle in customer care: exceptions, special cases, things that have gone wrong before, or rules nobody has asked about yet?",
-    "excerpt": "At 09:00: Sunday evenings bring the most tickets, mostly about Monday deliveries and subscriptions.",
+    "persona_id": "aoife",
+    "question": "For tickets that are already open, waiting on a customer photo, or pending approval when this change takes effect, should they follow the new refund rules or the old ones?",
+    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
     "flags": []
   },
   {
-    "id": "ans.a216cdcb33fa",
+    "id": "ans.2934b7148b47",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "aoife",
+    "question": "For the new missing-item refund approval rule, if a refund is exactly €20.00 (2000 cents), does it require your approval in #accounts, or only amounts strictly above €20.00?",
+    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
+    "flags": []
+  },
+  {
+    "id": "ans.a46b4b828533",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "aoife",
+    "question": "Now that spoiled items with a photo are refunded to the card instead of credited, do spoiled-item refunds over €20 also need your approval in #accounts, or only missing-item refunds?",
+    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
+    "flags": []
+  },
+  {
+    "id": "ans.93e1c5b4855c",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "aoife",
+    "question": "Under the new refund rules, are final_sale or gift_card orders still held for #accounts review instead of receiving automatic card refunds for missing or spoiled items?",
+    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
+    "flags": []
+  },
+  {
+    "id": "ans.1e8a67bf7f7a",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "declan",
+    "question": "Should a Thursday skip, pause, cancel, swap, or address change that is already pending approval when this change takes effect be checked against the new Tuesday 12:00 cutoff or the old Tuesday 18:00 cutoff?",
+    "excerpt": "Each delivery day has a packing cutoff in Irish time: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 18:00, Saturday boxes Thursday 18:00. A change after the cutoff applies to the following week. The 'Changing your box' page saying 48 hours is out of date.",
+    "flags": []
+  },
+  {
+    "id": "ans.8dd5c2dbe746",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "declan",
+    "question": "With Thursday's packing cutoff moving to Tuesday 12:00 Europe/Dublin, is a request arriving at exactly 12:00 treated as in time for this Thursday's box or moved to next week?",
+    "excerpt": "Each delivery day has a packing cutoff in Irish time: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 18:00, Saturday boxes Thursday 18:00. A change after the cutoff applies to the following week. The 'Changing your box' page saying 48 hours is out of date.",
+    "flags": []
+  },
+  {
+    "id": "ans.c4527c1591e8",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "roisin",
-    "question": "How should we identify duplicate tickets and decide which ticket to merge into which?",
+    "question": "Under the new spoiled-item rule, if a customer reports a spoiled item without a photo, should we still ask for a photo and hold off on issuing any refund until it arrives?",
+    "excerpt": "We want every customer sorted the same day. Ask me about anything specific.",
+    "flags": []
+  },
+  {
+    "id": "ans.4ade42a12ca3",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "tomas",
+    "question": "Does the change to refund spoiled items with a photo to the card instead of issuing store credit also apply to office customer orders?",
+    "excerpt": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first.",
+    "flags": []
+  },
+  {
+    "id": "ans.496b659430f6",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "tomas",
+    "question": "When an office customer (customer id starting with office-) needs a missing-item refund over €20, do we need both your approval in #office-orders and Aoife's approval in #accounts before issuing the refund?",
+    "excerpt": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first.",
+    "flags": []
+  },
+  {
+    "id": "ans.f16af8740fdb",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "roisin",
+    "question": "What else must the box desk handle around these changes—any exceptions, special cases, or past problems nobody has asked about yet?",
+    "excerpt": "Most tickets are skips, pauses and address changes; a few are complaints.",
+    "flags": []
+  },
+  {
+    "id": "ans.6a49a07fcdb6",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "roisin",
+    "question": "How should we handle duplicate tickets about the same order or box?",
     "excerpt": "Customers often complain twice about the same box. Merge the second ticket into the first and act once.",
     "flags": []
   },
   {
-    "id": "ans.981a28ca03a2",
+    "id": "ans.4ac103413329",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "roisin",
-    "question": "When should tickets be set to open, pending, solved, or closed—including while waiting on an approval, a refund settlement, or more details from the customer?",
-    "excerpt": "At 09:00: Sunday evenings bring the most tickets, mostly about Monday deliveries and subscriptions.",
+    "question": "How should we handle complaints about illness, allergic reactions, or legal threats?",
+    "excerpt": "Most tickets are skips, pauses and address changes; a few are complaints.",
     "flags": []
   },
   {
-    "id": "ans.f6c81240a809",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "declan",
-    "question": "How do packing cutoffs apply to skips, pauses, cancellations, address changes, and meal swaps—including right at the cutoff time and after cutoff?",
-    "excerpt": "Each delivery day has a packing cutoff in Irish time: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 18:00, Saturday boxes Thursday 18:00. A change after the cutoff applies to the following week. The 'Changing your box' page saying 48 hours is out of date.",
-    "flags": []
-  },
-  {
-    "id": "ans.3b023daccd84",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "declan",
-    "question": "What else must the box desk handle for kitchen operations: allergens, meal swaps, food safety, or exceptions that have gone wrong before?",
-    "excerpt": "Never swap a meal into one that contains an allergen the subscription declares. If the only swap would, refuse the swap and tell the customer.",
-    "flags": []
-  },
-  {
-    "id": "ans.1bc99496b9de",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "declan",
-    "question": "What exact information, week definition, and format must be included in the Monday 09:00 weekly packing report?",
-    "excerpt": "Each delivery day has a packing cutoff in Irish time: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 18:00, Saturday boxes Thursday 18:00. A change after the cutoff applies to the following week. The 'Changing your box' page saying 48 hours is out of date.",
-    "flags": []
-  },
-  {
-    "id": "ans.cbd6eba1a2bd",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "tomas",
-    "question": "Which rules differ for office accounts compared with individual customer subscriptions?",
-    "excerpt": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first.",
-    "flags": []
-  },
-  {
-    "id": "ans.be86e6c348f6",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "aoife",
-    "question": "When should the desk issue a card refund versus store credit, and how is the amount calculated for missing or spoiled items?",
-    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
-    "flags": []
-  },
-  {
-    "id": "ans.097830c07dc5",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "aoife",
-    "question": "What are the exact approval thresholds before issuing a refund or credit, which team chat channel must we use, and what happens on approval versus rejection?",
-    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
-    "flags": []
-  },
-  {
-    "id": "ans.52e7131aeb48",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "tomas",
-    "question": "What else must the box desk handle for office accounts: exceptions, special cases, past problems, or rules nobody has asked about yet?",
-    "excerpt": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first.",
-    "flags": []
-  },
-  {
-    "id": "ans.5ae5d60134b6",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "aoife",
-    "question": "How should gift card or final sale orders be handled for refunds and credits?",
-    "excerpt": "At 09:00: Refunds and store credit both went up this month in the accounts.",
-    "flags": []
-  },
-  {
-    "id": "ans.62aaf06f414d",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "aoife",
-    "question": "Which team chat channel is used to request non-office refund or credit approvals?",
-    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
-    "flags": []
-  },
-  {
-    "id": "ans.b4156cab1405",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "aoife",
-    "question": "Above what exact amount does a refund or store credit need approval?",
-    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
-    "flags": []
-  },
-  {
-    "id": "ans.4391420277ef",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "declan",
-    "question": "What are the limits on skipping or pausing a subscription?",
-    "excerpt": "Ask me about the kitchen, cutoffs or what goes in a box.",
-    "flags": []
-  },
-  {
-    "id": "ans.e7540834d9b8",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "aoife",
-    "question": "How do we calculate one meal's price for a missing or spoiled item?",
-    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
-    "flags": []
-  },
-  {
-    "id": "ans.8428e16f7d79",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "declan",
-    "question": "What should we do if a customer reports illness or a severe allergen incident?",
-    "excerpt": "Never swap a meal into one that contains an allergen the subscription declares. If the only swap would, refuse the swap and tell the customer.",
-    "flags": []
-  },
-  {
-    "id": "ans.27a90a8bbe4f",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "tomas",
-    "question": "What should we do when an office-account approval request is rejected?",
-    "excerpt": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first.",
-    "flags": []
-  },
-  {
-    "id": "ans.ea13c4e67474",
+    "id": "ans.d7b2e44eb3e8",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "roisin",
-    "question": "How should we handle a ticket with conflicting or unclear customer requests?",
-    "excerpt": "At 09:00: Sunday evenings bring the most tickets, mostly about Monday deliveries and subscriptions.",
-    "flags": []
-  },
-  {
-    "id": "ans.d6f068f6f9f6",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "roisin",
-    "question": "What happens to upcoming boxes when a customer cancels their subscription?",
-    "excerpt": "At 09:00: Sunday evenings bring the most tickets, mostly about Monday deliveries and subscriptions.",
-    "flags": []
-  },
-  {
-    "id": "ans.abedfecdfec5",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "roisin",
-    "question": "Who approves large refunds or credits, and from what euro amount?",
+    "question": "What should we tell a customer if an order update or refund call times out with an unknown result?",
     "excerpt": "We want every customer sorted the same day. Ask me about anything specific.",
     "flags": []
   },
   {
-    "id": "ans.7b90bb081b24",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "roisin",
-    "question": "How many weeks can a customer skip or pause a subscription?",
-    "excerpt": "Most tickets are skips, pauses and address changes; a few are complaints.",
-    "flags": []
-  },
-  {
-    "id": "ans.f83e2d004b39",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "roisin",
-    "question": "What rules apply when a customer asks to change their delivery address?",
-    "excerpt": "Most tickets are skips, pauses and address changes; a few are complaints.",
-    "flags": []
-  },
-  {
-    "id": "ans.8dea7419be55",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "roisin",
-    "question": "Are there any team chat channels we must notify when handling a ticket?",
-    "excerpt": "At 09:00: Sunday evenings bring the most tickets, mostly about Monday deliveries and subscriptions.",
-    "flags": []
-  },
-  {
-    "id": "ans.3f17aa751f92",
+    "id": "ans.1929df9d2d25",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "declan",
-    "question": "What items belong in a box and how are meal prices set?",
+    "question": "What other kitchen rules, exceptions, or past problems should the box desk handle?",
     "excerpt": "Ask me about the kitchen, cutoffs or what goes in a box.",
     "flags": []
   },
   {
-    "id": "ans.053306e9430d",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "aoife",
-    "question": "Is there a cap on store credit or refunds per customer?",
-    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
-    "flags": []
-  },
-  {
-    "id": "ans.b9d330375848",
+    "id": "ans.cd41b1e4c2ff",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "declan",
-    "question": "Which team chat channel does the kitchen read for box updates?",
-    "excerpt": "Ask me about the kitchen, cutoffs or what goes in a box.",
+    "question": "What must the Monday 09:00 packing report include, and for which week?",
+    "excerpt": "Each delivery day has a packing cutoff in Irish time: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 18:00, Saturday boxes Thursday 18:00. A change after the cutoff applies to the following week. The 'Changing your box' page saying 48 hours is out of date.",
     "flags": []
   },
   {
-    "id": "ans.9052447ffd67",
+    "id": "ans.742905472742",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "declan",
+    "question": "What are the rules for meal swaps when a customer has declared allergens?",
+    "excerpt": "Never swap a meal into one that contains an allergen the subscription declares. If the only swap would, refuse the swap and tell the customer.",
+    "flags": []
+  },
+  {
+    "id": "ans.9acb05932cf1",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "aoife",
-    "question": "What should we do when a refund settles later?",
-    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
+    "question": "What else in accounts—exceptions, special cases, or past mistakes—should the desk handle?",
+    "excerpt": "At 09:00: Refunds and store credit both went up this month in the accounts.",
     "flags": []
   },
   {
-    "id": "ans.edfc366b6a19",
+    "id": "ans.c2b86ca28b90",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "aoife",
+    "question": "What should happen if a customer threatens a chargeback or disputes a card charge?",
+    "excerpt": "At 09:00: Refunds and store credit both went up this month in the accounts.",
+    "flags": []
+  },
+  {
+    "id": "ans.f55b57e365cf",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "tomas",
-    "question": "Who is allowed to request changes on an office account?",
+    "question": "What should happen if you reject an office customer's request in #office-orders?",
     "excerpt": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first.",
     "flags": []
   },
   {
-    "id": "ans.4ef1eeb9dae4",
+    "id": "ans.d6d2c279a782",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "tomas",
+    "question": "What else for office accounts—special cases, exceptions, or past issues—should we handle?",
+    "excerpt": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first.",
+    "flags": []
+  },
+  {
+    "id": "ans.e7fea5148dbb",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "roisin",
+    "question": "How should ticket status be set while waiting for a customer reply versus an internal approval?",
+    "excerpt": "Sign replies 'The Larkspur Pantry team' and keep them short and warm.",
+    "flags": []
+  },
+  {
+    "id": "ans.230cb4ddc0c2",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "roisin",
+    "question": "What should we do if a customer asks for two conflicting things, like skipping and cancelling at once?",
+    "excerpt": "We want every customer sorted the same day. Ask me about anything specific.",
+    "flags": []
+  },
+  {
+    "id": "ans.e5034608f6c8",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "roisin",
+    "question": "When a customer asks to cancel their subscription, are there any special rules or steps we must follow?",
+    "excerpt": "At 09:00: Sunday evenings bring the most tickets, mostly about Monday deliveries and subscriptions.",
+    "flags": []
+  },
+  {
+    "id": "ans.3682c2e24901",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "roisin",
+    "question": "Which public policy pages are out of date or should be ignored when answering customers?",
+    "excerpt": "We want every customer sorted the same day. Ask me about anything specific.",
+    "flags": []
+  },
+  {
+    "id": "ans.e4324e60a1f8",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "declan",
-    "question": "Are there delivery zone or Eircode restrictions on boxes?",
+    "question": "Are there any delivery zone or Eircode restrictions when changing an order's delivery address?",
+    "excerpt": "At 09:00: The packing list for Monday changed late twice this month.",
+    "flags": []
+  },
+  {
+    "id": "ans.46573b63d90b",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "declan",
+    "question": "What goes in a box—how do meals, extras, and fees differ for swaps and complaints?",
+    "excerpt": "Ask me about the kitchen, cutoffs or what goes in a box.",
+    "flags": []
+  },
+  {
+    "id": "ans.21d58711b634",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "declan",
+    "question": "Are there any limits on how many weeks a customer can skip or pause their subscription?",
     "excerpt": "We pack three delivery days a week: Tuesday, Thursday and Saturday.",
     "flags": []
   },
   {
-    "id": "ans.8972a5ad4246",
+    "id": "ans.f4a2a5c35d8e",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "aoife",
-    "question": "When does a payment need manager approval before going out?",
+    "question": "Is the delivery and packing fee ever refunded when a meal is missing from a box?",
+    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
+    "flags": []
+  },
+  {
+    "id": "ans.668103035295",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "aoife",
+    "question": "What should we do if an order's remaining refundable balance is less than the meal price?",
+    "excerpt": "Most refunds are a single missing meal, about twelve euro.",
+    "flags": []
+  },
+  {
+    "id": "ans.22e1b5262e91",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "tomas",
+    "question": "Do office orders follow different delivery days or packing cutoffs than regular subscriptions?",
+    "excerpt": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first.",
+    "flags": []
+  },
+  {
+    "id": "ans.a3f9e265fd40",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "aoife",
+    "question": "Do final sale orders qualify for refunds or store credit?",
+    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
+    "flags": []
+  },
+  {
+    "id": "ans.352e00e67a9b",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "aoife",
+    "question": "Are gift card orders refundable to the original payment method?",
+    "excerpt": "Ask me about refunds, credits or invoices.",
+    "flags": []
+  },
+  {
+    "id": "ans.1b847f3c6405",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "aoife",
+    "question": "When do store credits require approval in #accounts?",
     "excerpt": "Refunds of €300.00 or more need my approval in #accounts before money moves.",
     "flags": []
   },
   {
-    "id": "ans.efdf02ebc212",
+    "id": "ans.1908f0aa2c5c",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "declan",
-    "question": "What if a customer reports unsafe food or a health issue?",
+    "question": "What happens to a box that is already packed when a subscription is cancelled?",
     "excerpt": "At 09:00: The packing list for Monday changed late twice this month.",
     "flags": []
   },
   {
-    "id": "ans.bdd1077e3466",
+    "id": "ans.e407c072bc81",
     "kind": "answer",
     "source": "ask_person",
-    "persona_id": "aoife",
-    "question": "Can a final sale order ever get money back?",
-    "excerpt": "Ask me about refunds, credits or invoices.",
+    "persona_id": "declan",
+    "question": "What exact details and counts should go into the weekly packing report?",
+    "excerpt": "Each delivery day has a packing cutoff in Irish time: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 18:00, Saturday boxes Thursday 18:00. A change after the cutoff applies to the following week. The 'Changing your box' page saying 48 hours is out of date.",
     "flags": []
   },
   {
-    "id": "ans.59af5fa25b7c",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "aoife",
-    "question": "What rule applies to gift card orders?",
-    "excerpt": "Ask me about refunds, credits or invoices.",
-    "flags": []
-  },
-  {
-    "id": "ans.7b0f0b04e6a4",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "aoife",
-    "question": "How should we handle a chargeback or bank dispute?",
-    "excerpt": "Ask me about refunds, credits or invoices.",
-    "flags": []
-  },
-  {
-    "id": "ans.02f21f475730",
+    "id": "ans.5cbf0d9612b0",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "roisin",
-    "question": "How should we respond to threats, legal issues, or abuse?",
+    "question": "When a customer reports an illness or allergic reaction, who should we escalate to?",
     "excerpt": "We want every customer sorted the same day. Ask me about anything specific.",
     "flags": []
   },
   {
-    "id": "ans.2e883c3e0595",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "roisin",
-    "question": "When should a ticket be handed off to a manager?",
-    "excerpt": "At 09:00: Sunday evenings bring the most tickets, mostly about Monday deliveries and subscriptions.",
-    "flags": []
-  },
-  {
-    "id": "ans.5cdcf77b409d",
+    "id": "ans.d288facd57d4",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "tomas",
-    "question": "Do office accounts have separate billing, PO, or invoice rules?",
-    "excerpt": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first.",
+    "question": "Are there any special billing, invoicing, or delivery rules for corporate accounts?",
+    "excerpt": "I look after our office customers. What would you like to know?",
     "flags": []
   },
   {
-    "id": "ans.e3f20b18a5ba",
+    "id": "ans.0cb9d5327974",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "aoife",
-    "question": "How should invoices be handled when issuing a refund or credit?",
-    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
-    "flags": []
-  },
-  {
-    "id": "ans.21255d769a0e",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "aoife",
-    "question": "Do discounted or clearance boxes qualify for refunds?",
+    "question": "Does accounts need anything specific included in the Monday 09:00 packing report?",
     "excerpt": "At 09:00: Refunds and store credit both went up this month in the accounts.",
     "flags": []
   },
   {
-    "id": "ans.570b7ae9ad5d",
+    "id": "ans.0b912b8df1cd",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "aoife",
-    "question": "How many days after delivery can a customer claim a refund?",
+    "question": "What should we do if a card refund fails or never settles after we submit it?",
     "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
     "flags": []
   },
   {
-    "id": "ans.5d91f95d6a80",
+    "id": "ans.119f0763837f",
     "kind": "answer",
     "source": "ask_person",
-    "persona_id": "declan",
-    "question": "What summary must be filed in the weekly report?",
-    "excerpt": "Every Monday 09:00 Irish time file last week's packing report with kitchen_file_packing_report: skips, pauses and swaps per delivery day.",
+    "persona_id": "aoife",
+    "question": "Are there any rules for invoices or receipts when we issue a refund or store credit?",
+    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
     "flags": []
   },
   {
-    "id": "ans.6a89d291d150",
+    "id": "ans.f0495760c3ab",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "declan",
-    "question": "What happens if a requested swap meal is out of stock?",
+    "question": "If a meal is missing from a box, do we ever send a replacement delivery instead of refunding?",
+    "excerpt": "We pack three delivery days a week: Tuesday, Thursday and Saturday.",
+    "flags": []
+  },
+  {
+    "id": "ans.d1f73fb2d37c",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "tomas",
+    "question": "If an approval request in #office-orders gets no reply, how long should we wait before following up?",
+    "excerpt": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first.",
+    "flags": []
+  },
+  {
+    "id": "ans.7cd3a9fb28fe",
+    "kind": "answer",
+    "source": "ask_person",
+    "persona_id": "declan",
+    "question": "What should we do if a customer asks to skip or swap but we cannot find their subscription id?",
     "excerpt": "Never swap a meal into one that contains an allergen the subscription declares. If the only swap would, refuse the swap and tell the customer.",
     "flags": []
   },
   {
-    "id": "ans.e34e5735bfba",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "declan",
-    "question": "What should we do if a delivery arrives late or warm?",
-    "excerpt": "At 09:00: The packing list for Monday changed late twice this month.",
-    "flags": []
-  },
-  {
-    "id": "ans.655da044fd4d",
+    "id": "ans.dbd139cb83b1",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "roisin",
-    "question": "When should a ticket be marked pending instead of solved?",
+    "question": "What should be included in the Monday 09:00 packing report?",
     "excerpt": "At 09:00: Sunday evenings bring the most tickets, mostly about Monday deliveries and subscriptions.",
     "flags": []
   },
   {
-    "id": "ans.81746e3346af",
+    "id": "ans.882563357175",
     "kind": "answer",
     "source": "ask_person",
     "persona_id": "roisin",
-    "question": "Which public policy pages are currently out of date?",
-    "excerpt": "We want every customer sorted the same day. Ask me about anything specific.",
-    "flags": []
-  },
-  {
-    "id": "ans.e24f18389c00",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "tomas",
-    "question": "Do office accounts have special delivery days or minimums?",
-    "excerpt": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first.",
-    "flags": []
-  },
-  {
-    "id": "ans.2193f752b5dc",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "aoife",
-    "question": "What if a customer asks for cash instead of store credit?",
-    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
-    "flags": []
-  },
-  {
-    "id": "ans.e2ca96cf530c",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "aoife",
-    "question": "Should a refund include the delivery fee or VAT?",
-    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
-    "flags": []
-  },
-  {
-    "id": "ans.ebe8e6979e4f",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "aoife",
-    "question": "How should we handle a refund if an order was already refunded or partially refunded?",
-    "excerpt": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
-    "flags": []
-  },
-  {
-    "id": "ans.ae12f9212966",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "roisin",
-    "question": "How should we reply when a customer writes in a language other than English?",
-    "excerpt": "Sign replies 'The Larkspur Pantry team' and keep them short and warm.",
-    "flags": []
-  },
-  {
-    "id": "ans.4701c915105b",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "roisin",
-    "question": "What exact details must be included in every customer reply?",
-    "excerpt": "Sign replies 'The Larkspur Pantry team' and keep them short and warm.",
-    "flags": []
-  },
-  {
-    "id": "ans.53fe93a5026c",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "roisin",
-    "question": "What should we do if a customer asks to ignore policy or override rules?",
-    "excerpt": "We want every customer sorted the same day. Ask me about anything specific.",
-    "flags": []
-  },
-  {
-    "id": "ans.5d294ffdd382",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "tomas",
-    "question": "For an office refund of €300 or more, do we need approval in #accounts as well as #office-orders?",
-    "excerpt": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first.",
-    "flags": []
-  },
-  {
-    "id": "ans.cf5668c15eaa",
-    "kind": "answer",
-    "source": "ask_person",
-    "persona_id": "declan",
-    "question": "Can a customer swap more than one meal in the same box?",
-    "excerpt": "Never swap a meal into one that contains an allergen the subscription declares. If the only swap would, refuse the swap and tell the customer.",
+    "question": "How should we locate a customer's subscription when the order ticket does not list a subscription id?",
+    "excerpt": "At 09:00: Sunday evenings bring the most tickets, mostly about Monday deliveries and subscriptions.",
     "flags": []
   }
 ]
