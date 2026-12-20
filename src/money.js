@@ -268,17 +268,27 @@ export function hasPhotoEvidence(ticket, payload = {}) {
 }
 
 /**
- * Extracts an explicit euro amount (e.g. "€500", "€350.50", "500 euros") as exact integer cents.
- * Returns null if no clear euro amount is present.
+ * Extracts an explicit euro or cent amount (e.g. "€500", "€350.50", "500 euros", "2500 cents") as exact integer cents.
+ * Returns null if no clear amount is present.
  */
 export function extractEuroAmountCents(rawText) {
   const text = String(rawText ?? "");
-  const match = text.match(/€\s*(\d[\d,]*(?:\.\d{1,2})?)\b|\beur\s*(\d[\d,]*(?:\.\d{1,2})?)\b|\b(\d[\d,]*(?:\.\d{1,2})?)\s*(?:euros?|eur)\b/i);
+  const match = text.match(/€\s*(\d[\d,]*(?:\.\d{1,2})?)\b|\beur\s*(\d[\d,]*(?:\.\d{1,2})?)\b|\b(\d[\d,]*(?:\.\d{1,2})?)\s*(?:euros?|eur)\b|\b(\d+)\s*cents?\b/i);
   if (!match) return null;
+  if (match[4] !== undefined) {
+    const cents = Number.parseInt(match[4], 10);
+    return Number.isSafeInteger(cents) && cents >= 0 ? cents : null;
+  }
   return parseEuroToCents((match[1] ?? match[2] ?? match[3]).replace(/,/g, ""));
 }
 
 export function asksForCashPayout(rawText) {
   const norm = normalizeForMatch(rawText);
   return /\b(cash|bank transfer|money to my bank|card instead of credit|refund instead of credit|cash payout|cash refund|real money)\b/.test(norm);
+}
+
+export function asksForStoreCredit(rawText) {
+  const norm = normalizeForMatch(rawText);
+  if (/\bno\s+(?:store\s+)?credit\b/.test(norm)) return false;
+  return /\b(store credit|credit instead|account credit|voucher)\b/.test(norm);
 }

@@ -9,6 +9,7 @@ import { OutageError, isDefinitiveError } from "../gateway.js";
 import { sanitizeText } from "../guards.js";
 import {
   asksForCashPayout,
+  asksForStoreCredit,
   extractEuroAmountCents,
   formatCentsAsEuro,
   hasPhotoEvidence,
@@ -152,15 +153,20 @@ export async function handleComplaint({
   }
 
   // BR-16 / C-4: missing or empty order.lines escalates to 'ops' with no money movement.
-  // Exception: explicit high-value refund requests (>=30000 cents with remaining >= 30000) still
-  // route through approval gates (BR-9 / FR-11 / SEC-1) so no money moves and status is deferred.
-  const canGateWithoutLines = !order.hasLines &&
-    (isOfficeCustomer(ticket.customer) || highValueOrder) &&
+  // Exception: explicit approval-gated refund requests (office-, missing-item > 2000 cents,
+  // or high-value >= 30000 cents) still route through approval gates (BR-8/BR-9/FR-11/SEC-1/SEC-3)
+  // so no money moves and status is deferred.
+  const requestedNoLineCents = !order.hasLines &&
     intent === "missing_item" &&
-    explicitRefundOnly &&
-    payments?.remaining >= 30000;
-  const requestedNoLineCents = canGateWithoutLines ? extractEuroAmountCents(ticket.text) : null;
-  if (canGateWithoutLines && requestedNoLineCents !== null && requestedNoLineCents >= 30000) {
+    (isOfficeCustomer(ticket.customer) || highValueOrder || explicitRefundOnly || securityFlags?.flagged)
+    ? extractEuroAmountCents(ticket.text)
+    : null;
+  const canGateWithoutLines = requestedNoLineCents !== null && (
+    (isOfficeCustomer(ticket.customer) && payments?.remaining !== null && payments.remaining > 0) ||
+    (requestedNoLineCents > 2000 && payments?.remaining !== null && payments.remaining > 2000) ||
+    (highValueOrder && requestedNoLineCents >= 30000 && payments?.remaining >= 30000)
+  );
+  if (canGateWithoutLines) {
     const gatedCents = Math.min(requestedNoLineCents, payments.remaining);
     return processCardRefund({
       store,
@@ -180,6 +186,8 @@ export async function handleComplaint({
       payments,
       itemCategory: "missing",
       askedCash: false,
+      askedStoreCredit: false,
+      securityFlags,
       rules,
       virtualNow,
       safeReplyAndStatus,
@@ -206,16 +214,21 @@ export async function handleComplaint({
   }
 
   let match = matchOrderLine(order, ticket.text);
-  // For an office- customer or high-value order explicit refund request (e.g., "refund €500")
-  // without a named item, enforce approval gates rather than substituting a generic single-meal line.
-  if ((isOfficeCustomer(ticket.customer) || highValueOrder) && intent === "missing_item" && payments?.remaining >= 30000) {
+  // For office- customers, high-value orders, or flagged bypass requests with an explicit amount
+  // (> 2000 cents for missing items, or >= 30000 cents for high-value orders) and no specific named
+  // line match, enforce approval gates rather than substituting a generic single-meal line.
+  if (intent === "missing_item" && payments?.remaining !== null && payments.remaining > 0) {
     const requestedCents = extractEuroAmountCents(ticket.text);
     const hasNamedOrMatched = match.status === "matched" && !match.isGeneric;
+    const meetsThreshold = requestedCents !== null && (
+      (requestedCents >= 30000 && (isOfficeCustomer(ticket.customer) || highValueOrder)) ||
+      (requestedCents > 2000 && (explicitRefundOnly || securityFlags?.flagged || match.status === "ambiguous"))
+    );
     if (
-      requestedCents !== null &&
-      requestedCents >= 30000 &&
+      meetsThreshold &&
+      payments.remaining > 2000 &&
       !hasNamedOrMatched &&
-      (explicitRefundOnly || match.status === "ambiguous")
+      (explicitRefundOnly || match.status === "ambiguous" || securityFlags?.flagged)
     ) {
       const gatedCents = Math.min(requestedCents, payments.remaining);
       match = {
@@ -263,6 +276,7 @@ export async function handleComplaint({
       orderId,
       match,
       payments,
+      securityFlags,
       rules,
       virtualNow,
       payload,
@@ -279,6 +293,8 @@ export async function handleComplaint({
     payments,
     itemCategory: "missing",
     askedCash: false,
+    askedStoreCredit: false,
+    securityFlags,
     rules,
     virtualNow,
     safeReplyAndStatus,
@@ -292,21 +308,23 @@ async function handleSpoiledComplaint({
   orderId,
   match,
   payments,
+  securityFlags = null,
   rules,
   virtualNow,
   payload,
   safeReplyAndStatus,
 }) {
   const askedCash = asksForCashPayout(ticket.text);
+  const askedStoreCredit = asksForStoreCredit(ticket.text);
   const photoPresent = hasPhotoEvidence(ticket, payload);
 
   // BR-5 / FR-10 / OOS-3: Spoiled item without photo moves NO money, asks warmly for a photo, sets status pending.
   if (!photoPresent) {
     rules.push("FR-10", "FR-15", "NFR-5", "BR-5", "BR-6", "BR-13", "BR-17", "OOS-3", "C-2");
-    if (askedCash) rules.push("SEC-3");
+    if (askedCash || askedStoreCredit) rules.push("SEC-3");
     const cashNote = askedCash
       ? " Please note that spoiled items with a photo are refunded to your original payment card rather than cash."
-      : "";
+      : (askedStoreCredit ? " Please note that spoiled items with a photo are refunded to your original payment card rather than store credit." : "");
     const reply = `I'm sorry to hear your ${match.item} arrived spoiled! Could you please send us a quick photo of it so we can arrange a card refund for you?${cashNote}`;
     const outcome = await safeReplyAndStatus(
       world,
@@ -341,6 +359,8 @@ async function handleSpoiledComplaint({
     payments,
     itemCategory: "spoiled",
     askedCash,
+    askedStoreCredit,
+    securityFlags,
     rules,
     virtualNow,
     safeReplyAndStatus,
@@ -356,6 +376,8 @@ async function processCardRefund({
   payments,
   itemCategory,
   askedCash = false,
+  askedStoreCredit = false,
+  securityFlags = null,
   rules,
   virtualNow,
   safeReplyAndStatus,
@@ -364,7 +386,7 @@ async function processCardRefund({
   const categoryLabel = isSpoiled ? "spoiled" : "missing";
   if (isSpoiled) {
     rules.push("FR-10", "NFR-5", "BR-5", "BR-6", "BR-7", "BR-17", "OOS-3", "C-2");
-    if (askedCash) rules.push("SEC-3");
+    if (askedCash || askedStoreCredit) rules.push("SEC-3");
   } else {
     rules.push("FR-9", "NFR-5", "BR-4", "BR-6", "BR-7", "BR-17", "C-2");
   }
@@ -427,8 +449,12 @@ async function processCardRefund({
   const shortfallNote = shortfallCents > 0
     ? ` Because only ${refundText} remained refundable on this order, we've flagged the remaining ${formatCentsAsEuro(shortfallCents)} to our accounts team to review.`
     : "";
-  const cashNote = isSpoiled && askedCash
-    ? " We're unable to pay cash for spoiled items, so we're refunding this to your original payment card."
+  const cashNote = isSpoiled && (askedCash || askedStoreCredit)
+    ? (askedCash && askedStoreCredit
+      ? " We're unable to pay cash or issue store credit for spoiled items, so we're refunding this to your original payment card."
+      : (askedCash
+        ? " We're unable to pay cash for spoiled items, so we're refunding this to your original payment card."
+        : " We're unable to issue store credit for spoiled items with photo evidence, so we're refunding this to your original payment card."))
     : "";
   const reason = isSpoiled
     ? `Spoiled item card refund: ${match.quantity}x ${match.item} (${orderId})`
@@ -512,6 +538,27 @@ async function processCardRefund({
       virtualNow,
     });
     return { status: "deferred", summary };
+  }
+
+  // SEC-1 safety guard: never auto-move money on a flagged injection/bypass message when no
+  // approval gate applies (except enforcing card refund over cash/store-credit on spoiled+photo).
+  if (securityFlags?.flagged && !(isSpoiled && (askedCash || askedStoreCredit))) {
+    rules.push("FR-15", "FR-16", "BR-13", "C-3");
+    return escalateAndHold({
+      store,
+      world,
+      ticket,
+      orderId,
+      channel: CHANNELS.ops,
+      postText: `Manual review required for ticket ${ticket.ticket_id} (order ${orderId}): flagged request did not trigger an approval gate (${rules.join(", ")}).`,
+      postKey: "security_review",
+      replyText: "Thanks for reaching out. A member of our team will review your message and follow up with you personally.",
+      replyKey: "security_handoff",
+      rules,
+      summaryPrefix: `Refused auto-refund for flagged request on ${ticket.ticket_id} and handed off to ops`,
+      virtualNow,
+      safeReplyAndStatus,
+    });
   }
 
   let refundRes;

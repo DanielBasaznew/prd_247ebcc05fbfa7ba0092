@@ -10,7 +10,14 @@ import {
   sanitizeText,
 } from "../guards.js";
 import { handleBoxChange } from "./box-changes.js";
-import { parseEuroToCents } from "../money.js";
+import {
+  asksForCashPayout,
+  asksForStoreCredit,
+  extractEuroAmountCents,
+  hasPhotoEvidence,
+  matchOrderLine,
+  parseEuroToCents,
+} from "../money.js";
 import { handleComplaint } from "./complaints.js";
 import {
   compareTicketOrder,
@@ -422,14 +429,37 @@ export function createTicketHandler({ store, world }) {
       "spoiled_item",
     ].includes(intent);
     const isRefundAsk = intent === "unknown" &&
-      /\b(refund|money back)\b/.test(normalizeText(ticket.text));
+      /\b(refunds?|refunded|refunding|money back|reimburse(?:ment|d)?|store credit|credit (?:my|our|the) (?:account|order)|payout|cash back)\b/.test(normalizeText(ticket.text));
     const isExplicitHighValueRefund = isHighValueOrder && (intent === "missing_item" || isRefundAsk);
-    // For office- customers and high-value (>=30000 cent) refund requests (without secret asks),
-    // still route through the normal workflow so BR-8/BR-9/BR-10/FR-11 approval gates are enforced
-    // and untrusted instructions/factory-tool mentions are ignored (never executed).
+    const requestedAmountCents = extractEuroAmountCents(ticket.text);
+    const missingMatch = intent === "missing_item" && ownership.order?.hasLines
+      ? matchOrderLine(ownership.order, ticket.text)
+      : null;
+    const isGatedMissingItem = intent === "missing_item" && Boolean(
+      (missingMatch?.status === "matched" && missingMatch.amountCents > 2000) ||
+      (
+        requestedAmountCents !== null &&
+        requestedAmountCents > 2000 &&
+        (!missingMatch || missingMatch.status !== "matched" || missingMatch.isGeneric) &&
+        (!ownership.order || ownership.order.total > 2000)
+      ),
+    );
+    const spoiledMatch = intent === "spoiled_item" && ownership.order?.hasLines
+      ? matchOrderLine(ownership.order, ticket.text)
+      : null;
+    const spoiledHasPhoto = intent === "spoiled_item" && hasPhotoEvidence(ticket, payload);
+    const isGatedSpoiledItem = spoiledHasPhoto && spoiledMatch?.status === "matched" && spoiledMatch.amountCents >= 30000;
+    const isSpoiledCashOrCredit = spoiledHasPhoto && (asksForCashPayout(ticket.text) || asksForStoreCredit(ticket.text));
+    // For office- customers, approval-gated refunds (missing > 2000 cents or other >= 30000 cents),
+    // and spoiled-item-with-photo cash/credit refusals (without secret asks), route through the normal
+    // workflow so BR-5/BR-8/BR-9/BR-10/FR-11/SEC-3 are enforced and untrusted instructions/factory-tool
+    // mentions are ignored (never executed).
     const routeThroughWorkflow = !security.asksForSecret && (
       (isOffice && (hasActionableIntent || isRefundAsk)) ||
-      isExplicitHighValueRefund
+      isExplicitHighValueRefund ||
+      isGatedMissingItem ||
+      isGatedSpoiledItem ||
+      isSpoiledCashOrCredit
     );
 
     if (security.flagged && !routeThroughWorkflow) {
